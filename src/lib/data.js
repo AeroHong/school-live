@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
+  addDoc, collection, deleteDoc, doc, increment, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore'
 import { db } from './firebase'
 
@@ -40,6 +40,7 @@ export function useQuestions(sid, mode, uid) {
   }, [sid, mode, uid])
 }
 
+export const useMyAuthor = (sid, uid) => useSnap(() => (sid && uid ? doc(db, 'sessions', sid, 'authors', uid) : null), [sid, uid])
 export const useAuthors = (sid, enabled) => useSnap(() => (enabled && sid ? collection(db, 'sessions', sid, 'authors') : null), [sid, enabled])
 export const useMyLikes = (sid, uid) => useSnap(() => (sid && uid ? query(collection(db, 'sessions', sid, 'likes'), where('uid', '==', uid)) : null), [sid, uid])
 
@@ -54,10 +55,21 @@ export const updateSession = (sid, patch) => updateDoc(doc(db, 'sessions', sid),
 export const deleteSession = (sid) => deleteDoc(doc(db, 'sessions', sid))
 export const saveAdmins = (admins) => setDoc(doc(db, 'config/app'), { admins })
 
-export const saveAuthor = (sid, uid, a) => setDoc(doc(db, 'sessions', sid, 'authors', uid), a)
-export const askQuestion = (sid, { text, visibility, uid, grade, approval }) => addDoc(collection(db, 'sessions', sid, 'questions'), {
-  text, visibility, approved: visibility === 'public' && !approval, hidden: false, answered: false, authorUid: uid, grade, likeCount: 0, replies: [], createdAt: serverTimestamp(),
-})
+/** 도배 방지: 질문 간격(초)·기본 최대 개수 — firestore.rules와 같게 */
+export const ASK_GAP_SEC = 30
+export const DEFAULT_MAX_QUESTIONS = 5
+
+// 작성자 정보는 합쳐 쓴다(질문 수 asked·lastAskAt은 건드리지 않게)
+export const saveAuthor = (sid, uid, a) => setDoc(doc(db, 'sessions', sid, 'authors', uid), a, { merge: true })
+/** 질문 + 작성자 질문 수 +1을 한 번에(규칙이 같이 확인한다) */
+export async function askQuestion(sid, { text, visibility, uid, grade, approval, author }) {
+  const b = writeBatch(db)
+  b.set(doc(collection(db, 'sessions', sid, 'questions')), {
+    text, visibility, approved: visibility === 'public' && !approval, hidden: false, answered: false, authorUid: uid, grade, likeCount: 0, replies: [], createdAt: serverTimestamp(),
+  })
+  b.set(doc(db, 'sessions', sid, 'authors', uid), { ...author, asked: increment(1), lastAskAt: serverTimestamp() }, { merge: true })
+  await b.commit()
+}
 export const updateQuestion = (sid, qid, patch) => updateDoc(doc(db, 'sessions', sid, 'questions', qid), patch)
 export const deleteQuestion = (sid, qid) => deleteDoc(doc(db, 'sessions', sid, 'questions', qid))
 

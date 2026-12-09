@@ -9,7 +9,7 @@ import PublicIcon from '@mui/icons-material/Public'
 import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
 import { useAuth } from '../lib/auth'
-import { byLikes, byNew, askQuestion, deleteQuestion, saveAuthor, toggleLike, useMyLikes, useQuestions, useSession } from '../lib/data'
+import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, askQuestion, deleteQuestion, saveAuthor, toggleLike, useMyAuthor, useMyLikes, useQuestions, useSession } from '../lib/data'
 import { domainOf } from '../lib/identity'
 
 const MAX = 500
@@ -35,11 +35,15 @@ function AskInner() {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState(null)
   const [authorSaved, setAuthorSaved] = useState(false)
+  const { data: myAuthor } = useMyAuthor(s && student ? sid : null, user.uid)
+  const [now, setNow] = useState(Date.now())
+  const authorInfo = student ? { email, hakbeon: student.hakbeon, name: (user.displayName || '').slice(0, 40), grade: student.grade } : null
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
 
   // 작성자 정보(학번·이름) — 발표자·담당자만 본다
   useEffect(() => {
     if (!s || !student || !inDomain || authorSaved) return
-    saveAuthor(sid, user.uid, { email, hakbeon: student.hakbeon, name: (user.displayName || '').slice(0, 40), grade: student.grade })
+    saveAuthor(sid, user.uid, authorInfo)
       .then(() => setAuthorSaved(true)).catch(() => {})
   }, [s, student, inDomain, authorSaved]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -48,17 +52,21 @@ function AskInner() {
   if (!s) return <Denied text="세션이 없습니다." />
   if (!inDomain && !isStaff) return <Denied text="학교 구글 계정으로 로그인해 주세요." />
 
+  const maxQ = s.maxQuestions || DEFAULT_MAX_QUESTIONS
+  const asked = myAuthor?.asked || 0
+  const wait = myAuthor?.lastAskAt?.toMillis ? Math.max(0, Math.ceil((myAuthor.lastAskAt.toMillis() + ASK_GAP_SEC * 1000 - now) / 1000)) : 0
+  const left = Math.max(0, maxQ - asked)
   const submit = async () => {
-    if (!text.trim()) return
+    if (!text.trim() || wait > 0 || left <= 0) return
     setBusy(true)
     setMsg(null)
     try {
-      await askQuestion(sid, { text: text.trim().slice(0, MAX), visibility, uid: user.uid, grade: student.grade, approval: s.approval })
+      await askQuestion(sid, { text: text.trim().slice(0, MAX), visibility, uid: user.uid, grade: student.grade, approval: s.approval, author: authorInfo })
       setText('')
       setTab('mine')
       setMsg({ kind: 'success', text: visibility === 'private' ? '비공개 질문을 보냈습니다. 발표자·담당자만 봅니다.' : s.approval ? '질문을 보냈습니다. 담당 선생님이 승인하면 모두에게 보입니다.' : '질문을 올렸습니다.' })
     } catch (e) {
-      setMsg({ kind: 'error', text: s.open ? `보내지 못했습니다: ${e.message}` : '질문 받기가 닫혔습니다.' })
+      setMsg({ kind: 'error', text: !s.open ? '질문 받기가 닫혔습니다.' : `보내지 못했습니다. 질문은 ${ASK_GAP_SEC}초에 하나씩, ${maxQ}개까지 남길 수 있습니다.` })
     } finally { setBusy(false) }
   }
   const like = (q) => toggleLike(sid, q, user.uid, liked.has(q.id)).catch((e) => setMsg({ kind: 'error', text: e.message }))
@@ -102,12 +110,12 @@ function AskInner() {
                     </ToggleButtonGroup>
                     <Box flex={1} />
                     <Typography variant="caption" color="text.secondary">{text.length}/{MAX}</Typography>
-                    <Button variant="contained" disabled={busy || !text.trim()} onClick={submit}>보내기</Button>
+                    <Button variant="contained" disabled={busy || !text.trim() || wait > 0 || left <= 0} onClick={submit}>{wait > 0 ? `${wait}초` : '보내기'}</Button>
                   </Stack>
                   <Typography variant="caption" color="text.secondary" component="div" mt={1}>
                     {visibility === 'public'
                       ? `전체 공개: 다른 학생들에게는 이름 없이 「${student.grade}학년 학생」으로 보입니다${s.approval ? '(선생님 승인 후)' : ''}.`
-                      : '비공개: 발표자·담당자 선생님만 봅니다.'} 선생님들께는 학번·이름이 보입니다.
+                      : '비공개: 발표자·담당자 선생님만 봅니다.'} 선생님들께는 학번·이름이 보입니다. 남은 질문 {left}개({ASK_GAP_SEC}초에 하나씩).
                   </Typography>
                 </>
               ) : <Typography color="text.secondary">지금은 질문을 받지 않습니다.</Typography>}

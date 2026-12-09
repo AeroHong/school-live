@@ -42,12 +42,13 @@ service cloud.firestore {
       function staff() { let s = sess(); return isHostOf(s) || isManagerOf(s); }
 
       function validSession(d) {
-        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'createdAt', 'updatedAt'])
+        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'maxQuestions', 'createdAt', 'updatedAt'])
           && d.title is string && d.title.size() > 0 && d.title.size() <= 100
           && d.youtubeUrl is string && d.youtubeUrl.size() <= 300
           && d.owner is string && d.hostEmails is list && d.hostEmails.size() <= 30 && d.owner in d.hostEmails
           && d.hostRoles is map && d.domains is list && d.domains.size() <= 10
-          && d.open is bool && d.approval is bool;
+          && d.open is bool && d.approval is bool
+          && (!('maxQuestions' in d) || (d.maxQuestions is int && d.maxQuestions >= 1 && d.maxQuestions <= 50));
       }
 
       allow get: if canView(resource.data);
@@ -60,11 +61,26 @@ service cloud.firestore {
             && request.resource.data.open is bool);
       allow delete: if isManagerOf(resource.data);
 
+      // 도배 방지 — 질문을 남길 때마다 작성자 문서의 asked +1, lastAskAt = 지금(질문과 같은 일괄 쓰기).
+      // 30초 간격, 세션 maxQuestions(기본 5)개까지. 학생이 숫자를 되돌리지 못하게 늘어나는 쪽으로만 바뀐다
+      function askBump(before, after) {
+        let prevAsked = before == null ? 0 : before.get('asked', 0);
+        let prevAt = before == null ? null : before.get('lastAskAt', null);
+        return after.get('asked', 0) == prevAsked + 1 && after.get('lastAskAt', null) == request.time
+          && (prevAt == null || prevAt + duration.value(30, 's') <= request.time)
+          && after.get('asked', 0) <= sess().get('maxQuestions', 5);
+      }
+      function askSame(before, after) {
+        return after.get('asked', 0) == (before == null ? 0 : before.get('asked', 0))
+          && after.get('lastAskAt', null) == (before == null ? null : before.get('lastAskAt', null));
+      }
+
       match /authors/{uid} {
         allow get: if signedIn() && (request.auth.uid == uid || staff());
         allow list: if staff();
         allow create, update: if signedIn() && request.auth.uid == uid && isStudentEmail() && inDomain(sess())
-          && request.resource.data.keys().hasOnly(['email', 'hakbeon', 'name', 'grade'])
+          && request.resource.data.keys().hasOnly(['email', 'hakbeon', 'name', 'grade', 'asked', 'lastAskAt'])
+          && (askSame(resource == null ? null : resource.data, request.resource.data) || askBump(resource == null ? null : resource.data, request.resource.data))
           && request.resource.data.email == email()
           && request.resource.data.hakbeon is string && request.resource.data.hakbeon.matches('^[0-9]{5}$')
           && email().matches('^[0-9]{4}' + request.resource.data.hakbeon + '@.+$')
@@ -91,7 +107,11 @@ service cloud.firestore {
           && request.resource.data.likeCount == 0 && request.resource.data.replies == []
           && request.resource.data.authorUid == request.auth.uid
           && request.resource.data.grade is int && email().matches('^[0-9]{4}' + string(request.resource.data.grade) + '[0-9]{4}@.+$')
-          && request.resource.data.createdAt == request.time;
+          && request.resource.data.createdAt == request.time
+          // 작성자 문서의 asked +1과 같이 써야 한다(도배 방지)
+          && askBump(
+            exists(/databases/$(database)/documents/sessions/$(sid)/authors/$(request.auth.uid)) ? get(/databases/$(database)/documents/sessions/$(sid)/authors/$(request.auth.uid)).data : null,
+            getAfter(/databases/$(database)/documents/sessions/$(sid)/authors/$(request.auth.uid)).data);
 
         allow update: if
           // 발표자·담당자: 승인·숨김·답변 완료·답글

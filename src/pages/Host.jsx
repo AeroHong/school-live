@@ -13,7 +13,7 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
 import { useAuth } from '../lib/auth'
-import { byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
+import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
 import { parseEmails } from '../lib/identity'
 import { youtubeId } from '../lib/youtube'
 
@@ -154,7 +154,7 @@ function LinkChip({ label, url }) {
 /** 세션 설정 — 세션 관리자(만든 사람)·관리자만 */
 function Settings({ s, sid, email, onDone, onDelete }) {
   const init = () => ({
-    title: s.title, youtubeUrl: s.youtubeUrl || '', domains: s.domains.join(', '), approval: s.approval,
+    title: s.title, youtubeUrl: s.youtubeUrl || '', domains: s.domains.join(', '), approval: s.approval, maxQuestions: s.maxQuestions || DEFAULT_MAX_QUESTIONS,
     hosts: s.hostEmails.map((e) => ({ email: e, role: s.hostRoles?.[e] || '담당자', name: s.hostNames?.[e] || '' })),
   })
   const [f, setF] = useState(init)
@@ -175,6 +175,7 @@ function Settings({ s, sid, email, onDone, onDelete }) {
     try {
       await updateSession(sid, {
         title: f.title.trim() || s.title, youtubeUrl: f.youtubeUrl.trim(), domains, approval: f.approval,
+        maxQuestions: Math.max(1, Math.min(50, Math.round(Number(f.maxQuestions) || DEFAULT_MAX_QUESTIONS))),
         hostEmails: hosts.map((h) => h.email),
         hostRoles: Object.fromEntries(hosts.map((h) => [h.email, h.role])),
         hostNames: Object.fromEntries(hosts.filter((h) => h.name.trim()).map((h) => [h.email, h.name.trim()])),
@@ -192,6 +193,8 @@ function Settings({ s, sid, email, onDone, onDelete }) {
         <TextField size="small" label="학교 계정 도메인" value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} helperText="이 도메인 학생이 질문하고, 이 도메인 계정으로 TV 화면을 엽니다" />
         <FormControlLabel control={<Switch checked={f.approval} onChange={(e) => setF({ ...f, approval: e.target.checked })} />}
           label="공개 질문은 승인 후 학생들에게 보이기" />
+        <TextField size="small" type="number" label="학생 한 명이 남길 수 있는 질문 수" value={f.maxQuestions} inputProps={{ min: 1, max: 50 }} sx={{ maxWidth: 280 }}
+          onChange={(e) => setF({ ...f, maxQuestions: e.target.value })} helperText={`도배 방지 — 질문은 ${ASK_GAP_SEC}초에 하나씩`} />
         <Box>
           <Typography variant="body2" fontWeight={700} mb={1}>발표자·담당자 (질문 승인·답글·「지금 답변」)</Typography>
           <Stack spacing={1}>

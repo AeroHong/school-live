@@ -2,7 +2,7 @@
 import { test, before, after, beforeEach } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, serverTimestamp } from 'firebase/firestore'
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where, getDocs, writeBatch, serverTimestamp, increment, Timestamp } from 'firebase/firestore'
 
 let env
 const D = 'school.hs.kr'
@@ -24,6 +24,15 @@ const question = (over = {}) => ({
   text: '질문', visibility: 'public', approved: false, hidden: false, answered: false, authorUid: 'stu', grade: 1, likeCount: 0, replies: [], createdAt: serverTimestamp(), ...over,
 })
 const seed = (fn) => env.withSecurityRulesDisabled((c) => fn(c.firestore()))
+const me = (u) => ({ email: u.email, hakbeon: u.email.slice(4, 9), name: u.uid, grade: Number(u.email[4]) })
+/** 질문 + 작성자 asked +1 (앱과 같은 일괄 쓰기) */
+const ask = (u, id, q = {}) => {
+  const db = as(u)
+  const b = writeBatch(db)
+  b.set(doc(db, `sessions/s1/questions/${id}`), question({ authorUid: u.uid, grade: Number(u.email[4]) || 1, ...q }))
+  b.set(doc(db, `sessions/s1/authors/${u.uid}`), { ...(/^\d{9}@/.test(u.email) ? me(u) : {}), asked: increment(1), lastAskAt: serverTimestamp() }, { merge: true })
+  return b.commit()
+}
 
 before(async () => {
   env = await initializeTestEnvironment({ projectId: 'demo-school-live', firestore: { rules: readFileSync('firestore.rules', 'utf8'), host: '127.0.0.1', port: 8085 } })
@@ -56,16 +65,31 @@ test('세션 목록: 내가 발표자인 세션만', async () => {
 })
 
 test('질문: 학생만, 학년이 맞아야, 승인 세션은 미승인으로, 질문 받기를 닫으면 못 쓴다', async () => {
-  const db = as(users.stu)
-  await assertSucceeds(setDoc(doc(db, 'sessions/s1/questions/q1'), question()))
-  await assertSucceeds(setDoc(doc(db, 'sessions/s1/questions/q2'), question({ visibility: 'private' })))
-  await assertFails(setDoc(doc(db, 'sessions/s1/questions/q3'), question({ approved: true })))
-  await assertFails(setDoc(doc(db, 'sessions/s1/questions/q4'), question({ grade: 2 })))
-  await assertFails(setDoc(doc(db, 'sessions/s1/questions/q5'), question({ authorUid: 'stu2' })))
-  await assertFails(setDoc(doc(as(users.teacher), 'sessions/s1/questions/q6'), question({ authorUid: 'teacher' })))
-  await assertFails(setDoc(doc(as(users.outsider), 'sessions/s1/questions/q7'), question({ authorUid: 'out' })))
+  await assertSucceeds(ask(users.stu, 'q1'))
+  await assertFails(ask(users.stu2, 'q3', { approved: true }))
+  await assertFails(ask(users.stu2, 'q4', { grade: 1 }))
+  await assertFails(ask(users.stu2, 'q5', { authorUid: 'stu' }))
+  await assertFails(ask(users.teacher, 'q6'))
+  await assertFails(ask(users.outsider, 'q7'))
+  await assertSucceeds(ask(users.stu2, 'q2', { visibility: 'private' }))
   await seed((d) => updateDoc(doc(d, 'sessions/s1'), { open: false }))
-  await assertFails(setDoc(doc(db, 'sessions/s1/questions/q8'), question()))
+  await assertFails(ask(users.stu, 'q8'))
+})
+
+test('도배 방지: 작성자 asked +1 없이는 못 쓰고, 30초 간격·세션 최대 개수', async () => {
+  const db = as(users.stu)
+  await assertFails(setDoc(doc(db, 'sessions/s1/questions/x'), question())) // 카운터 없이
+  await seed((d) => setDoc(doc(d, 'sessions/s1/authors/stu'), { ...me(users.stu), asked: 1, lastAskAt: Timestamp.fromMillis(Date.now() - 10_000) }))
+  await assertFails(ask(users.stu, 'a')) // 10초 전에 질문함
+  await seed((d) => setDoc(doc(d, 'sessions/s1/authors/stu'), { ...me(users.stu), asked: 1, lastAskAt: Timestamp.fromMillis(Date.now() - 40_000) }))
+  await assertSucceeds(ask(users.stu, 'b'))
+  await seed((d) => setDoc(doc(d, 'sessions/s1/authors/stu'), { ...me(users.stu), asked: 5, lastAskAt: Timestamp.fromMillis(Date.now() - 60_000) }))
+  await assertFails(ask(users.stu, 'c')) // 기본 5개
+  await seed((d) => updateDoc(doc(d, 'sessions/s1'), { maxQuestions: 10 }))
+  await assertSucceeds(ask(users.stu, 'd'))
+  // 숫자를 되돌리지 못한다
+  await assertFails(updateDoc(doc(db, 'sessions/s1/authors/stu'), { asked: 0 }))
+  await assertSucceeds(updateDoc(doc(db, 'sessions/s1/authors/stu'), { name: '새 이름' }))
 })
 
 test('질문 읽기: 승인된 공개만 다른 사람에게, 비공개는 본인과 발표자만', async () => {
