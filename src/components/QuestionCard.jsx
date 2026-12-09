@@ -43,28 +43,28 @@ export default function QuestionCard({ q, who, status = [], liked, onLike, onRep
     try { await onReply(reply.trim()); setReply('') } finally { setBusy(false) }
   }
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, ...(highlight && { borderColor: 'secondary.main', borderWidth: 2, bgcolor: 'rgba(230,81,0,0.04)' }) }}>
+    <Paper variant="outlined" sx={{ p: 1.5, ...(highlight && { borderColor: 'secondary.main', boxShadow: (t) => `0 0 0 1px ${t.palette.secondary.main}`, bgcolor: 'rgba(232,89,12,0.04)' }) }}>
       <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap mb={0.5}>
         {q.visibility === 'private' && <Chip size="small" icon={<LockIcon sx={{ fontSize: 14 }} />} label="비공개" sx={{ height: 22 }} />}
         <Typography variant="caption" fontWeight={700}>{who}</Typography>
         <Typography variant="caption" color="text.secondary">{time(q.createdAt)}</Typography>
         {status.map((s) => <Chip key={s.label} size="small" color={s.color || 'default'} variant="outlined" label={s.label} sx={{ height: 22 }} />)}
         <Box flex={1} />
-        {q.visibility === 'public' && (onLike ? (
-          <Tooltip title="나도 궁금해요">
-            <Button size="small" color={liked ? 'secondary' : 'inherit'} startIcon={liked ? <FavoriteIcon /> : <FavoriteBorderIcon />} onClick={onLike} sx={{ minWidth: 0 }}>
-              {q.likeCount || 0}
-            </Button>
-          </Tooltip>
-        ) : q.likeCount > 0 && <Chip size="small" icon={<FavoriteIcon sx={{ fontSize: 14 }} />} label={q.likeCount} sx={{ height: 22 }} />)}
+        {q.visibility === 'public' && !onLike && q.likeCount > 0 && <Chip size="small" icon={<FavoriteIcon sx={{ fontSize: 14 }} />} label={`궁금해요 ${q.likeCount}`} sx={{ height: 22 }} />}
       </Stack>
-      <Typography sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16 }}>{q.text}</Typography>
+      <Typography sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', fontSize: 16, lineHeight: 1.6 }}>{q.text}</Typography>
       <Replies replies={q.replies} />
+      {q.visibility === 'public' && onLike && (
+        <Button size="small" variant={liked ? 'contained' : 'outlined'} color={liked ? 'secondary' : 'inherit'} startIcon={liked ? <FavoriteIcon /> : <FavoriteBorderIcon />} onClick={onLike}
+          sx={{ mt: 1, borderRadius: 5, minHeight: 36, px: 1.5, ...(!liked && { borderColor: 'divider', color: 'text.secondary' }) }}>
+          나도 궁금해요 <Box component="span" className="num" sx={{ ml: 0.75, fontWeight: 800 }}>{q.likeCount || 0}</Box>
+        </Button>
+      )}
       {onReply && (
         <Stack direction="row" spacing={1} mt={1} alignItems="flex-end">
-          <TextField size="small" fullWidth multiline maxRows={6} placeholder="답글" value={reply} onChange={(e) => setReply(e.target.value)}
+          <TextField size="small" fullWidth multiline maxRows={6} placeholder="답글 (Ctrl+Enter로 보내기)" value={reply} onChange={(e) => setReply(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) send() }} />
-          <IconButton color="primary" disabled={busy || !reply.trim()} onClick={send}><SendIcon /></IconButton>
+          <Tooltip title="답글 보내기"><span><IconButton color="primary" disabled={busy || !reply.trim()} onClick={send}><SendIcon /></IconButton></span></Tooltip>
         </Stack>
       )}
       {actions && <Stack direction="row" spacing={0.5} mt={1} justifyContent="flex-end" flexWrap="wrap" useFlexGap>{actions}</Stack>}

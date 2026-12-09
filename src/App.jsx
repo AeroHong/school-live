@@ -5,6 +5,7 @@ import Tv from './pages/Tv'
 import Ask from './pages/Ask'
 import LinkTest from './pages/LinkTest'
 import DevPlayer from './pages/DevPlayer'
+import DevUi from './pages/DevUi'
 
 export default function App() {
   return (
@@ -15,6 +16,7 @@ export default function App() {
       <Route path="/q/:sid" element={<Ask />} />
       <Route path="/link/:sid" element={<LinkTest />} />
       {import.meta.env.DEV && <Route path="/dev/player" element={<DevPlayer />} />}
+      {import.meta.env.DEV && <Route path="/dev/ui" element={<DevUi />} />}
       <Route path="*" element={<Home />} />
     </Routes>
   )

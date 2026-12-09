@@ -28,10 +28,10 @@ function HomeInner() {
   }
 
   return (
-    <Box sx={{ minHeight: '100dvh', bgcolor: 'grey.50' }}>
+    <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
       <AppBar position="static" elevation={0}>
         <Toolbar>
-          <Typography variant="h6" fontWeight={800} flex={1}>School Live</Typography>
+          <Typography variant="h6" flex={1} color="primary">School Live</Typography>
           <Typography variant="body2" sx={{ mr: 1, opacity: 0.85 }}>{email}</Typography>
           <Button color="inherit" onClick={signOut}>로그아웃</Button>
         </Toolbar>

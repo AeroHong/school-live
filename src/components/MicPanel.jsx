@@ -56,32 +56,38 @@ export default function MicPanel({ sid, email }) {
   const [label, color] = STATE[state] || [String(state || ''), 'default']
 
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, borderColor: on ? 'error.main' : undefined, borderWidth: on ? 2 : 1 }}>
+    <Paper variant="outlined" sx={{ p: 1.75, ...(on && { borderColor: 'error.main', boxShadow: (t) => `0 0 0 1px ${t.palette.error.main}` }) }}>
+      <Stack direction="row" alignItems="baseline" spacing={1} mb={1.25}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>메인 PC 음성</Typography>
+        <Typography variant="caption" color="text.secondary">이 PC 마이크 → 방송실PC</Typography>
+        <Box flex={1} />
+        {state && <Chip size="small" color={color} label={label} />}
+      </Stack>
       {!state ? (
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
-          <Typography fontWeight={700}>메인 PC 음성 <Typography component="span" variant="caption" color="text.secondary">— 이 PC 마이크를 방송실PC로</Typography></Typography>
-          <Stack direction="row" flexWrap="wrap" useFlexGap>
+        <>
+          <Stack direction="row" flexWrap="wrap" useFlexGap sx={{ mb: 0.5 }}>
             <FormControlLabel control={<Checkbox size="small" checked={opts.echo} onChange={(e) => setOpts({ ...opts, echo: e.target.checked })} />} label="울림 제거" />
             <FormControlLabel control={<Checkbox size="small" checked={opts.noise} onChange={(e) => setOpts({ ...opts, noise: e.target.checked })} />} label="소음 제거" />
             <FormControlLabel control={<Checkbox size="small" checked={opts.agc} onChange={(e) => setOpts({ ...opts, agc: e.target.checked })} />} label="자동 음량" />
           </Stack>
-          <Box flex={1} />
-          <Button variant="contained" startIcon={<MicIcon />} onClick={start}>음성 연결 시작</Button>
-        </Stack>
+          <Typography variant="caption" color="text.secondary" component="div" mb={1.25}>헤드셋·좋은 마이크면 모두 끈 채가 가장 자연스럽습니다. 노트북 내장 마이크에 스피커를 켜 두면 「울림 제거」를 켜세요.</Typography>
+          <Button fullWidth variant="contained" size="large" startIcon={<MicIcon />} onClick={start}>음성 연결 시작</Button>
+        </>
       ) : (
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} alignItems={{ md: 'center' }}>
-          <Button size="large" variant="contained" color={on ? 'error' : 'inherit'} startIcon={on ? <MicIcon /> : <MicOffIcon />} onClick={toggle}
-            sx={{ minWidth: 170, fontWeight: 800 }}>
-            {on ? '마이크 켜짐' : '마이크 꺼짐'}
+        <>
+          <Button fullWidth size="large" variant="contained" color={on ? 'error' : 'inherit'} startIcon={on ? <MicIcon /> : <MicOffIcon />} onClick={toggle}
+            sx={{ py: 1.5, fontSize: 17, fontWeight: 800, ...(!on && { bgcolor: 'grey.200' }) }}>
+            {on ? '마이크 켜짐 — 누르면 끔' : '마이크 꺼짐 — 누르면 켬'}
           </Button>
-          <LinearProgress variant="determinate" value={level * 100} color={on ? 'error' : 'inherit'} sx={{ flex: 1, height: 10, borderRadius: 5, minWidth: 120 }} />
-          <Chip size="small" color={color} label={label} />
-          <Button size="small" color="inherit" onClick={() => link.current?.reconnect()}>다시 연결</Button>
-          <Button size="small" color="inherit" onClick={stop}>음성 끝내기</Button>
-        </Stack>
+          <LinearProgress variant="determinate" value={level * 100} color={on ? 'error' : 'inherit'} sx={{ mt: 1.25, height: 8, borderRadius: 4 }} />
+          <Stack direction="row" spacing={1} mt={1}>
+            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>영상이 나오는 동안은 꺼 두세요. 이 창을 닫으면 음성이 끊깁니다.</Typography>
+            <Button size="small" color="inherit" onClick={() => link.current?.reconnect()}>다시 연결</Button>
+            <Button size="small" color="inherit" onClick={stop}>끝내기</Button>
+          </Stack>
+        </>
       )}
-      {state === 'waiting' && <Typography variant="caption" color="text.secondary" component="div" mt={0.5}>방송실PC에서 「방송 화면 — 방송실PC」 링크를 열고 화면을 한 번 눌러 두세요.</Typography>}
-      {state && <Typography variant="caption" color="text.secondary" component="div" mt={0.5}>영상이 나오는 동안은 마이크를 꺼 두세요. 이 창을 닫으면 음성이 끊깁니다.</Typography>}
+      {state === 'waiting' && <Alert severity="info" sx={{ mt: 1 }}>방송실PC에서 「방송 화면 — 방송실PC」 링크를 열고 화면을 한 번 눌러 두세요.</Alert>}
       {err && <Alert severity="error" sx={{ mt: 1 }}>{err}</Alert>}
     </Paper>
   )

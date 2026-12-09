@@ -8,8 +8,8 @@ export default function Gate({ children, title = 'School Live', hint = '학교 �
   if (user === undefined) return <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '100dvh' }}><CircularProgress /></Box>
   if (user) return children
   return (
-    <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', p: 2, bgcolor: 'grey.100' }}>
-      <Paper sx={{ p: 4, maxWidth: 420, width: '100%', textAlign: 'center' }}>
+    <Box sx={{ display: 'grid', placeItems: 'center', minHeight: '100dvh', p: 2, bgcolor: 'background.default' }}>
+      <Paper variant="outlined" sx={{ p: 4, maxWidth: 420, width: '100%', textAlign: 'center' }}>
         <Typography variant="h5" fontWeight={800} mb={1}>{title}</Typography>
         <Typography color="text.secondary" mb={3}>{hint}</Typography>
         <Button size="large" variant="contained" startIcon={<GoogleIcon />} onClick={signIn} fullWidth>Google 계정으로 로그인</Button>

@@ -68,7 +68,7 @@ function LinkTestInner() {
   if (!s) return <Denied text="세션이 없습니다." />
   if (student) return <Denied text="교사 계정으로 로그인해 주세요." />
   return (
-    <Box sx={{ minHeight: '100dvh', bgcolor: 'grey.50' }}>
+    <Box sx={{ minHeight: '100dvh', bgcolor: 'background.default' }}>
       <AppBar position="static" elevation={0}>
         <Toolbar>
           <IconButton color="inherit" component={RouterLink} to={`/host/${sid}`}><ArrowBackIcon /></IconButton>
