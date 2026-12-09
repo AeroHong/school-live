@@ -1,0 +1,33 @@
+{
+  "name": "school-live",
+  "private": true,
+  "version": "0.1.0",
+  "description": "학교 라이브 Q&A — 녹화 영상·실시간 음성(YouTube 라이브) + 학생 질문(공개/비공개) + 발표자·담당자 답글",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "test": "vitest run src",
+    "test:rules": "firebase emulators:exec --only firestore \"node --test tests/rules.test.js\"",
+    "deploy": "npm run build && firebase deploy --only hosting",
+    "deploy:rules": "firebase deploy --only firestore:live"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.1",
+    "@mui/icons-material": "^5.18.0",
+    "@mui/material": "^5.18.0",
+    "firebase": "^10.14.1",
+    "qrcode": "1.5.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^3.0.4",
+    "@vitejs/plugin-react": "^4.7.0",
+    "firebase-tools": "^14.0.0",
+    "vite": "^5.4.21",
+    "vitest": "^2.1.9"
+  }
+}

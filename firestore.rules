@@ -1,0 +1,122 @@
+rules_version = '2';
+
+// School Live — Firestore 'live' 데이터베이스 전용 규칙(스마트교무실 기본 데이터베이스 규칙과 별개).
+//
+// 사람
+//  · 관리자: 아래 SUPER 또는 config/app.admins — 세션을 만든다
+//  · 세션 관리자: 세션을 만든 사람(owner) — 설정·발표자/담당자 지정
+//  · 발표자·담당자: 세션 hostEmails — 질문 승인·숨김·답글·「지금 답변 중」
+//  · 학교 계정: 이메일 도메인이 세션 domains에 있는 사람 — 세션과 승인된 공개 질문을 본다(교실 TV는 교사 계정)
+//  · 학생: 학교 계정 중 이메일 앞부분이 9자리 숫자(입학 연도 4 + 학번 5) — 질문을 남긴다
+//
+// 데이터
+//  /config/app                         { admins: [email] }
+//  /sessions/{sid}                     { title, youtubeUrl, owner, hostEmails[], hostRoles{email: '발표자'|'담당자'}, hostNames{},
+//                                        domains[], open, approval, nowAnswering, createdAt }
+//  /sessions/{sid}/questions/{qid}     { text, visibility, approved, hidden, answered, authorUid, grade, likeCount, replies[], createdAt }
+//                                        — 다른 학생도 읽으므로 이름·학번은 넣지 않는다
+//  /sessions/{sid}/authors/{uid}       { email, hakbeon, name, grade } — 본인과 발표자·담당자만
+//  /sessions/{sid}/likes/{uid_qid}     { uid, qid } — 「나도 궁금해요」
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
+    function email() { return request.auth.token.email.lower(); }
+    function domainOf() { return email().split('@')[1]; }
+    function isSuper() { return signedIn() && email() in ['hckgood@gmail.com']; }
+    function cfgPath() { return /databases/$(database)/documents/config/app; }
+    function isAdmin() { return isSuper() || (signedIn() && exists(cfgPath()) && email() in get(cfgPath()).data.admins); }
+    function isStudentEmail() { return email().matches('^[0-9]{9}@.+$'); }
+
+    match /config/app {
+      allow read: if signedIn();
+      allow write: if isAdmin() && request.resource.data.keys().hasOnly(['admins']) && request.resource.data.admins is list;
+    }
+
+    match /sessions/{sid} {
+      function sessPath() { return /databases/$(database)/documents/sessions/$(sid); }
+      function sess() { return get(sessPath()).data; }
+      function isHostOf(s) { return signedIn() && email() in s.hostEmails; }
+      function isManagerOf(s) { return isAdmin() || (signedIn() && email() == s.owner); }
+      function inDomain(s) { return signedIn() && domainOf() in s.domains; }
+      function canView(s) { return inDomain(s) || isHostOf(s) || isManagerOf(s); }
+      function staff() { let s = sess(); return isHostOf(s) || isManagerOf(s); }
+
+      function validSession(d) {
+        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'createdAt', 'updatedAt'])
+          && d.title is string && d.title.size() > 0 && d.title.size() <= 100
+          && d.youtubeUrl is string && d.youtubeUrl.size() <= 300
+          && d.owner is string && d.hostEmails is list && d.hostEmails.size() <= 30 && d.owner in d.hostEmails
+          && d.hostRoles is map && d.domains is list && d.domains.size() <= 10
+          && d.open is bool && d.approval is bool;
+      }
+
+      allow get: if canView(resource.data);
+      // 홈 목록: 내가 발표자·담당자인 세션(array-contains 내 이메일), 관리자는 전부
+      allow list: if isAdmin() || (signedIn() && email() in resource.data.hostEmails);
+      allow create: if isAdmin() && validSession(request.resource.data) && request.resource.data.owner == email();
+      allow update: if (isManagerOf(resource.data) && validSession(request.resource.data) && request.resource.data.owner == resource.data.owner)
+        // 발표자·담당자: 질문 받기 열고 닫기, 「지금 답변 중」만
+        || (isHostOf(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open', 'nowAnswering', 'updatedAt'])
+            && request.resource.data.open is bool);
+      allow delete: if isManagerOf(resource.data);
+
+      match /authors/{uid} {
+        allow get: if signedIn() && (request.auth.uid == uid || staff());
+        allow list: if staff();
+        allow create, update: if signedIn() && request.auth.uid == uid && isStudentEmail() && inDomain(sess())
+          && request.resource.data.keys().hasOnly(['email', 'hakbeon', 'name', 'grade'])
+          && request.resource.data.email == email()
+          && request.resource.data.hakbeon is string && request.resource.data.hakbeon.matches('^[0-9]{5}$')
+          && email().matches('^[0-9]{4}' + request.resource.data.hakbeon + '@.+$')
+          && request.resource.data.grade is int && request.resource.data.hakbeon.matches('^' + string(request.resource.data.grade) + '[0-9]{4}$')
+          && request.resource.data.name is string && request.resource.data.name.size() <= 40;
+      }
+
+      match /questions/{qid} {
+        function likePath() { return /databases/$(database)/documents/sessions/$(sid)/likes/$(request.auth.uid + '_' + qid); }
+        function publicOk(d) { return d.visibility == 'public' && d.approved == true && d.hidden == false; }
+
+        allow get, list: if staff()
+          || (signedIn() && resource.data.authorUid == request.auth.uid)
+          || (canView(sess()) && publicOk(resource.data));
+
+        allow create: if signedIn() && isStudentEmail() && inDomain(sess()) && sess().open == true
+          && request.resource.data.keys().hasOnly(['text', 'visibility', 'approved', 'hidden', 'answered', 'authorUid', 'grade', 'likeCount', 'replies', 'createdAt'])
+          && request.resource.data.keys().hasAll(['text', 'visibility', 'approved', 'hidden', 'answered', 'authorUid', 'grade', 'likeCount', 'replies', 'createdAt'])
+          && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.visibility in ['public', 'private']
+          // 승인 후 공개 세션이면 공개 질문도 처음엔 미승인. 비공개 질문은 승인이 필요 없다(false로 둔다)
+          && request.resource.data.approved == (request.resource.data.visibility == 'public' && sess().approval == false)
+          && request.resource.data.hidden == false && request.resource.data.answered == false
+          && request.resource.data.likeCount == 0 && request.resource.data.replies == []
+          && request.resource.data.authorUid == request.auth.uid
+          && request.resource.data.grade is int && email().matches('^[0-9]{4}' + string(request.resource.data.grade) + '[0-9]{4}@.+$')
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if
+          // 발표자·담당자: 승인·숨김·답변 완료·답글
+          (staff() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['approved', 'hidden', 'answered', 'replies'])
+            && request.resource.data.replies is list && request.resource.data.replies.size() <= 20)
+          // 「나도 궁금해요」: 공개 질문 likeCount ±1을 likes 문서와 함께(일괄 쓰기)
+          || (canView(sess()) && publicOk(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likeCount'])
+            && ((request.resource.data.likeCount == resource.data.likeCount + 1 && !exists(likePath()) && existsAfter(likePath()))
+              || (request.resource.data.likeCount == resource.data.likeCount - 1 && exists(likePath()) && !existsAfter(likePath()))));
+
+        // 학생은 답변 전 자기 질문을 지울 수 있다
+        allow delete: if staff() || (signedIn() && resource.data.authorUid == request.auth.uid && resource.data.answered == false && resource.data.replies.size() == 0);
+      }
+
+      match /likes/{likeId} {
+        function qPath(qid) { return /databases/$(database)/documents/sessions/$(sid)/questions/$(qid); }
+        allow get, list: if signedIn() && resource.data.uid == request.auth.uid;
+        allow create: if signedIn() && canView(sess())
+          && request.resource.data.keys().hasOnly(['uid', 'qid'])
+          && request.resource.data.uid == request.auth.uid
+          && likeId == request.auth.uid + '_' + request.resource.data.qid
+          && getAfter(qPath(request.resource.data.qid)).data.likeCount == get(qPath(request.resource.data.qid)).data.likeCount + 1;
+        allow delete: if signedIn() && resource.data.uid == request.auth.uid
+          && getAfter(qPath(resource.data.qid)).data.likeCount == get(qPath(resource.data.qid)).data.likeCount - 1;
+      }
+    }
+  }
+}
