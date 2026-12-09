@@ -1,6 +1,6 @@
 // 학교 계정 이메일 → 학생 정보. 학생 계정은 '입학연도4 + 학번5'@도메인(예: 202510307 → 1학년 3반 7번)
 
-export const SUPER_ADMINS = ['hckgood@gmail.com'] // firestore.rules의 SUPER와 같게
+export const SUPER_ADMINS = ['hckgood@gmail.com', 'hckgood@seonyoo.hs.kr'] // firestore.rules의 SUPER와 같게
 
 export function studentOf(email) {
   const m = /^(\d{4})(\d)(\d{2})(\d{2})@/.exec(String(email || '').toLowerCase())

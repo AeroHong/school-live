@@ -22,7 +22,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
     function email() { return request.auth.token.email.lower(); }
     function domainOf() { return email().split('@')[1]; }
-    function isSuper() { return signedIn() && email() in ['hckgood@gmail.com']; }
+    function isSuper() { return signedIn() && email() in ['hckgood@gmail.com', 'hckgood@seonyoo.hs.kr']; }
     function cfgPath() { return /databases/$(database)/documents/config/app; }
     function isAdmin() { return isSuper() || (signedIn() && exists(cfgPath()) && email() in get(cfgPath()).data.admins); }
     function isStudentEmail() { return email().matches('^[0-9]{9}@.+$'); }
