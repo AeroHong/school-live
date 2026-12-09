@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert, AppBar, Badge, Box, Button, Chip, Collapse, Container, FormControlLabel, IconButton, MenuItem, Paper, Stack, Switch, Tab, Tabs,
-  TextField, Toolbar, Tooltip, Typography,
+  TextField, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography,
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import CampaignIcon from '@mui/icons-material/Campaign'
@@ -80,15 +80,21 @@ function HostInner() {
           <Paper variant="outlined" sx={{ p: 1.5 }}>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography variant="body2" fontWeight={700}>링크</Typography>
-              <LinkChip label="교실 TV 화면" url={`${origin}/tv/${sid}`} />
+              <LinkChip label="방송 화면(교실 TV)" url={`${origin}/tv/${sid}`} />
               <LinkChip label="학생 질문(QR)" url={`${origin}/q/${sid}`} />
               <Box flex={1} />
+              <Typography variant="body2" fontWeight={700}>방송 화면</Typography>
+              <ToggleButtonGroup size="small" exclusive value={s.screen === 'radio' || !youtubeId(s.youtubeUrl) ? 'radio' : 'video'}
+                onChange={(_, v) => v && run(() => updateSession(sid, { screen: v }))}>
+                <ToggleButton value="video" disabled={!youtubeId(s.youtubeUrl)}>영상</ToggleButton>
+                <ToggleButton value="radio">라디오</ToggleButton>
+              </ToggleButtonGroup>
               <Typography variant="caption" color="text.secondary">나: {myRole} {myName}</Typography>
             </Stack>
           </Paper>
           {isManager && <Collapse in={showSettings}><Settings s={s} sid={sid} email={email} onDone={(t) => { setShowSettings(false); setMsg({ kind: 'success', text: t }) }}
             onDelete={async () => { if (window.confirm(`세션 「${s.title}」을(를) 지웁니다. 질문은 남지만 화면에서 볼 수 없게 됩니다. 계속할까요?`)) { await deleteSession(sid); nav('/') } }} /></Collapse>}
-          {!youtubeId(s.youtubeUrl) && isManager && <Alert severity="warning">YouTube 라이브 주소가 없습니다. 설정(톱니바퀴)에서 넣어 주세요.</Alert>}
+          {!youtubeId(s.youtubeUrl) && isManager && <Alert severity="info">YouTube 영상 주소가 없어 방송 화면은 라디오 화면으로 나옵니다. 영상을 틀려면 설정(톱니바퀴)에 넣어 주세요.</Alert>}
 
           {s.nowAnswering && (
             <Paper sx={{ p: 1.5, bgcolor: 'secondary.main', color: 'white' }}>
@@ -188,8 +194,8 @@ function Settings({ s, sid, email, onDone, onDelete }) {
       <Typography fontWeight={800} mb={1.5}>세션 설정</Typography>
       <Stack spacing={2}>
         <TextField size="small" label="제목" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} />
-        <TextField size="small" label="YouTube 라이브 주소" value={f.youtubeUrl} onChange={(e) => setF({ ...f, youtubeUrl: e.target.value })}
-          helperText="YouTube 스튜디오 › 라이브 › 공유 주소. 공개 범위는 「일부 공개」 권장" />
+        <TextField size="small" label="YouTube 영상 주소" value={f.youtubeUrl} onChange={(e) => setF({ ...f, youtubeUrl: e.target.value })}
+          helperText="업로드한 영상(공개 범위 「일부 공개」, 퍼가기 허용) 또는 라이브 공유 주소" />
         <TextField size="small" label="학교 계정 도메인" value={f.domains} onChange={(e) => setF({ ...f, domains: e.target.value })} helperText="이 도메인 학생이 질문하고, 이 도메인 계정으로 TV 화면을 엽니다" />
         <FormControlLabel control={<Switch checked={f.approval} onChange={(e) => setF({ ...f, approval: e.target.checked })} />}
           label="공개 질문은 승인 후 학생들에게 보이기" />
