@@ -142,6 +142,15 @@ test('나도 궁금해요: likes 문서와 함께 +1/-1만, 두 번은 안 된�
   await assertSucceeds(un.commit())
 })
 
+test('음성 연결 정보: 교사 계정만 읽고 쓴다', async () => {
+  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/test'), { offer: 'v=0', offerAt: 1, offerBy: users.host.email }))
+  await assertSucceeds(updateDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { answer: 'v=0', answerAt: 2, answerBy: users.teacher.email }))
+  await assertSucceeds(getDoc(doc(as(users.teacher), 'sessions/s1/rtc/test')))
+  await assertFails(getDoc(doc(as(users.stu), 'sessions/s1/rtc/test')))
+  await assertFails(setDoc(doc(as(users.stu), 'sessions/s1/rtc/x'), { offer: 'v=0' }))
+  await assertFails(setDoc(doc(as(users.outsider), 'sessions/s1/rtc/x'), { offer: 'v=0' }))
+})
+
 test('삭제: 학생은 답변 전 자기 질문만', async () => {
   await seed(async (d) => {
     await setDoc(doc(d, 'sessions/s1/questions/a'), question())

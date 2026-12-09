@@ -134,6 +134,16 @@ service cloud.firestore {
         allow delete: if staff() || (signedIn() && resource.data.authorUid == request.auth.uid && resource.data.answered == false && resource.data.replies.size() == 0);
       }
 
+      // 음성 연결(WebRTC) 정보 교환 — 메인 PC ↔ 방송실PC. 교사 계정만(학생 X)
+      match /rtc/{docId} {
+        allow read: if signedIn() && !isStudentEmail() && canView(sess());
+        allow create, update: if signedIn() && !isStudentEmail() && canView(sess())
+          && request.resource.data.keys().hasOnly(['offer', 'answer', 'offerAt', 'answerAt', 'offerBy', 'answerBy', 'note'])
+          && (!('offer' in request.resource.data) || request.resource.data.offer == null || (request.resource.data.offer is string && request.resource.data.offer.size() < 20000))
+          && (!('answer' in request.resource.data) || request.resource.data.answer == null || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000));
+        allow delete: if staff();
+      }
+
       match /likes/{likeId} {
         function qPath(qid) { return /databases/$(database)/documents/sessions/$(sid)/questions/$(qid); }
         allow get, list: if signedIn() && resource.data.uid == request.auth.uid;

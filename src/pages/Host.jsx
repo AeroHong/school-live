@@ -82,7 +82,8 @@ function HostInner() {
           <Paper variant="outlined" sx={{ p: 1.5 }}>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography variant="body2" fontWeight={700}>링크</Typography>
-              <LinkChip label="방송 화면(교실 TV)" url={`${origin}/tv/${sid}`} />
+              <LinkChip label="방송 화면(방송실PC·추가PC·관리자PC)" url={`${origin}/tv/${sid}`} />
+              <LinkChip label="음성 연결 시험(메인 PC ↔ 방송실PC)" url={`${origin}/link/${sid}`} />
               <LinkChip label="학생 질문(QR)" url={`${origin}/q/${sid}`} />
               <Box flex={1} />
               <Typography variant="body2" fontWeight={700}>방송 화면</Typography>
