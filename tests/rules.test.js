@@ -54,6 +54,9 @@ test('세션: 관리자만 만들고, 학교 계정은 보고, 밖의 계정은 
 test('세션: 발표자는 질문 받기·지금 답변 중만, 설정은 못 바꾼다', async () => {
   await assertSucceeds(updateDoc(doc(as(users.host), 'sessions/s1'), { open: false, nowAnswering: { qid: 'q', text: 't', grade: 1 }, screen: 'radio' }))
   await assertFails(updateDoc(doc(as(users.host), 'sessions/s1'), { screen: 'tv' }))
+  await assertSucceeds(updateDoc(doc(as(users.host), 'sessions/s1'), { playback: { state: 'playing', at: 12.5, updatedAt: serverTimestamp() } }))
+  await assertFails(updateDoc(doc(as(users.host), 'sessions/s1'), { playback: { state: 'rewind', at: 0 } }))
+  await assertFails(updateDoc(doc(as(users.stu), 'sessions/s1'), { playback: { state: 'paused', at: 0 } }))
   await assertFails(updateDoc(doc(as(users.host), 'sessions/s1'), { title: '바꿈' }))
   await assertFails(updateDoc(doc(as(users.stu), 'sessions/s1'), { open: false }))
   await assertSucceeds(updateDoc(doc(as(users.admin), 'sessions/s1'), { title: '바꿈' }))

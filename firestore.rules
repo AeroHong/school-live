@@ -41,14 +41,20 @@ service cloud.firestore {
       function canView(s) { return inDomain(s) || isHostOf(s) || isManagerOf(s); }
       function staff() { let s = sess(); return isHostOf(s) || isManagerOf(s); }
 
+      // 중앙 관제 재생 상태 — 방송자가 쓰고 방송 화면들이 따라간다
+      function validPlayback(p) {
+        return p is map && p.keys().hasOnly(['state', 'at', 'updatedAt']) && p.state in ['playing', 'paused'] && p.at is number && p.at >= 0;
+      }
+
       function validSession(d) {
-        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'maxQuestions', 'screen', 'createdAt', 'updatedAt'])
+        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'maxQuestions', 'screen', 'playback', 'createdAt', 'updatedAt'])
           && d.title is string && d.title.size() > 0 && d.title.size() <= 100
           && d.youtubeUrl is string && d.youtubeUrl.size() <= 300
           && d.owner is string && d.hostEmails is list && d.hostEmails.size() <= 30 && d.owner in d.hostEmails
           && d.hostRoles is map && d.domains is list && d.domains.size() <= 10
           && d.open is bool && d.approval is bool
           && (!('screen' in d) || d.screen in ['video', 'radio'])
+          && (!('playback' in d) || validPlayback(d.playback))
           && (!('maxQuestions' in d) || (d.maxQuestions is int && d.maxQuestions >= 1 && d.maxQuestions <= 50));
       }
 
@@ -58,8 +64,9 @@ service cloud.firestore {
       allow create: if isAdmin() && validSession(request.resource.data) && request.resource.data.owner == email();
       allow update: if (isManagerOf(resource.data) && validSession(request.resource.data) && request.resource.data.owner == resource.data.owner)
         // 발표자·담당자: 질문 받기 열고 닫기, 「지금 답변 중」, 방송 화면(영상/라디오)만
-        || (isHostOf(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open', 'nowAnswering', 'screen', 'updatedAt'])
-            && request.resource.data.open is bool && (!('screen' in request.resource.data) || request.resource.data.screen in ['video', 'radio']));
+        || (isHostOf(resource.data) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open', 'nowAnswering', 'screen', 'playback', 'updatedAt'])
+            && request.resource.data.open is bool && (!('screen' in request.resource.data) || request.resource.data.screen in ['video', 'radio'])
+            && (!('playback' in request.resource.data) || validPlayback(request.resource.data.playback)));
       allow delete: if isManagerOf(resource.data);
 
       // 도배 방지 — 질문을 남길 때마다 작성자 문서의 asked +1, lastAskAt = 지금(질문과 같은 일괄 쓰기).

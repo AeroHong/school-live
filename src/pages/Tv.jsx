@@ -7,13 +7,14 @@ import MicIcon from '@mui/icons-material/Mic'
 import QRCode from 'qrcode'
 import Gate, { Denied } from '../components/Gate'
 import { byLikes, useQuestions, useSession } from '../lib/data'
-import { embedUrl, youtubeId } from '../lib/youtube'
+import { youtubeId } from '../lib/youtube'
+import { SyncedPlayer } from '../lib/player'
 
 /**
  * 방송 화면(교실 TV) — 방송실 PC에서 전체 화면(F11)으로 띄우면 이 화면이 교실 TV로 나간다.
  *  · 영상 화면: 영상(YouTube) + 오른쪽 QR·많이 궁금해한 질문 + 아래 「지금 답변 중」 띠
  *  · 라디오 화면: 지금 답하는 질문을 가운데 크게, QR도 크게(방송 화질이 낮아도 읽히게)
- * 발표자 화면의 「영상 / 라디오」로 바꾼다.
+ * 발표자 화면의 「영상 / 라디오」로 바꾸고, 영상 재생도 발표자 화면에서 한다(중앙 관제 — 여러 기기가 같이 따라감).
  */
 export default function Tv() {
   return <Gate title="방송 화면" hint="학교 계정(교사)으로 로그인하세요."><TvInner /></Gate>
@@ -99,10 +100,8 @@ function TvInner() {
 
   return (
     <Box sx={{ height: '100dvh', display: 'grid', gridTemplateColumns: '1fr 360px', gridTemplateRows: '1fr auto', bgcolor: '#0d1021', color: 'white', overflow: 'hidden' }}>
-      <Box sx={{ position: 'relative', bgcolor: 'black' }}>
-        <Box component="iframe" src={embedUrl(vid)} title="video" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen
-          sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }} />
-      </Box>
+      {/* 방송자가 발표자 화면에서 재생·멈춤·위치를 정하면 모든 방송 화면이 따라간다(보는 쪽은 소리 켜기만) */}
+      <SyncedPlayer videoId={vid} playback={s.playback} />
       <Stack sx={{ p: 2.5, gap: 2, overflow: 'hidden', borderLeft: '1px solid rgba(255,255,255,0.1)' }}>
         <Typography variant="h6" fontWeight={800} lineHeight={1.3}>{s.title}</Typography>
         <Box sx={{ bgcolor: 'white', borderRadius: 2, p: 1.5, textAlign: 'center' }}>

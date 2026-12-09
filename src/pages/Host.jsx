@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { serverTimestamp } from 'firebase/firestore'
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert, AppBar, Badge, Box, Button, Chip, Collapse, Container, FormControlLabel, IconButton, MenuItem, Paper, Stack, Switch, Tab, Tabs,
@@ -12,6 +13,7 @@ import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import SettingsIcon from '@mui/icons-material/Settings'
 import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
+import VideoControl from '../components/VideoControl'
 import { useAuth } from '../lib/auth'
 import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
 import { parseEmails } from '../lib/identity'
@@ -95,6 +97,10 @@ function HostInner() {
           {isManager && <Collapse in={showSettings}><Settings s={s} sid={sid} email={email} onDone={(t) => { setShowSettings(false); setMsg({ kind: 'success', text: t }) }}
             onDelete={async () => { if (window.confirm(`세션 「${s.title}」을(를) 지웁니다. 질문은 남지만 화면에서 볼 수 없게 됩니다. 계속할까요?`)) { await deleteSession(sid); nav('/') } }} /></Collapse>}
           {!youtubeId(s.youtubeUrl) && isManager && <Alert severity="info">YouTube 영상 주소가 없어 방송 화면은 라디오 화면으로 나옵니다. 영상을 틀려면 설정(톱니바퀴)에 넣어 주세요.</Alert>}
+
+          {youtubeId(s.youtubeUrl) && s.screen !== 'radio' && (
+            <VideoControl sid={sid} videoId={youtubeId(s.youtubeUrl)} playback={s.playback} onError={(e) => setMsg({ kind: 'error', text: e.message })} />
+          )}
 
           {s.nowAnswering && (
             <Paper sx={{ p: 1.5, bgcolor: 'secondary.main', color: 'white' }}>
@@ -181,6 +187,7 @@ function Settings({ s, sid, email, onDone, onDelete }) {
     try {
       await updateSession(sid, {
         title: f.title.trim() || s.title, youtubeUrl: f.youtubeUrl.trim(), domains, approval: f.approval,
+        ...(f.youtubeUrl.trim() !== (s.youtubeUrl || '') ? { playback: { state: 'paused', at: 0, updatedAt: serverTimestamp() } } : {}),
         maxQuestions: Math.max(1, Math.min(50, Math.round(Number(f.maxQuestions) || DEFAULT_MAX_QUESTIONS))),
         hostEmails: hosts.map((h) => h.email),
         hostRoles: Object.fromEntries(hosts.map((h) => [h.email, h.role])),
