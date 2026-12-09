@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
-import { Box, Stack, Typography } from '@mui/material'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { Box, ButtonBase, Stack, Typography } from '@mui/material'
 import CampaignIcon from '@mui/icons-material/Campaign'
 import FavoriteIcon from '@mui/icons-material/Favorite'
 import MicIcon from '@mui/icons-material/Mic'
@@ -9,6 +9,9 @@ import Gate, { Denied } from '../components/Gate'
 import { byLikes, useQuestions, useSession } from '../lib/data'
 import { youtubeId } from '../lib/youtube'
 import { SyncedPlayer } from '../lib/player'
+import { useAuth } from '../lib/auth'
+import { startReceiver } from '../lib/rtc'
+import { VOICE_DOC } from '../components/MicPanel'
 
 /**
  * 방송 화면 — 방송실PC에서 전체 화면(F11)으로 띄우면 교실 TV로 나간다. 추가PC·관리자PC는 같은 화면을 보며 확인한다.
@@ -44,8 +47,36 @@ function TopQuestions({ list, big }) {
   )
 }
 
+/** 방송실PC: 메인 PC 마이크 소리 받기(끊기면 저절로 다시 연결) */
+function VoiceReceiver({ sid, email }) {
+  const audio = useRef(null)
+  useEffect(() => {
+    const r = startReceiver({
+      sid, docId: VOICE_DOC, email,
+      onTrack: (st) => { if (audio.current) { audio.current.srcObject = st; audio.current.play().catch(() => {}) } },
+    })
+    return () => r.stop()
+  }, [sid, email])
+  return <audio ref={audio} autoPlay />
+}
+
+/** 방송실PC 시작 덮개 — 브라우저는 화면을 한 번 눌러야 소리를 낸다 */
+function ArmOverlay({ onArm }) {
+  return (
+    <ButtonBase onClick={onArm} sx={{ position: 'fixed', inset: 0, zIndex: 10, bgcolor: 'rgba(13,16,33,0.92)', color: 'white', flexDirection: 'column', gap: 2 }}>
+      <Typography sx={{ fontSize: '5vh', fontWeight: 800 }}>방송실PC</Typography>
+      <Typography sx={{ fontSize: '3vh' }}>화면을 한 번 눌러 방송을 시작하세요</Typography>
+      <Typography sx={{ fontSize: '2vh', opacity: 0.7 }}>영상 소리와 메인 PC 음성이 이 PC에서 나옵니다 · F11로 전체 화면</Typography>
+    </ButtonBase>
+  )
+}
+
 function TvInner() {
   const { sid } = useParams()
+  const [params] = useSearchParams()
+  const broadcast = params.get('pc') === 'broadcast'
+  const { email } = useAuth()
+  const [armed, setArmed] = useState(false)
   const { data: s, error } = useSession(sid)
   const { data: questions } = useQuestions(s ? sid : null, 'public')
   const askUrl = `${window.location.origin}/q/${sid}`
@@ -60,8 +91,10 @@ function TvInner() {
   const now = s.nowAnswering
   const radio = s.screen === 'radio' || !vid
 
+  const extra = broadcast && (armed ? <VoiceReceiver sid={sid} email={email} /> : <ArmOverlay onArm={() => setArmed(true)} />)
+
   if (radio) {
-    return (
+    return (<>{extra}
       <Box sx={{ height: '100dvh', display: 'grid', gridTemplateColumns: '1fr 30vw', bgcolor: '#0d1021', color: 'white', overflow: 'hidden' }}>
         <Stack sx={{ p: '4vh 4vw', gap: '3vh', minWidth: 0 }}>
           <Stack direction="row" alignItems="center" spacing={1.5}>
@@ -96,13 +129,13 @@ function TvInner() {
           <TopQuestions list={top.filter((q) => q.id !== now?.qid).slice(0, 3)} big />
         </Stack>
       </Box>
-    )
+    </>)
   }
 
-  return (
+  return (<>{extra}
     <Box sx={{ height: '100dvh', display: 'grid', gridTemplateColumns: '1fr 360px', gridTemplateRows: '1fr auto', bgcolor: '#0d1021', color: 'white', overflow: 'hidden' }}>
       {/* 방송자가 발표자 화면에서 재생·멈춤·위치를 정하면 모든 방송 화면이 따라간다(보는 쪽은 소리 켜기만) */}
-      <SyncedPlayer videoId={vid} playback={s.playback} />
+      <SyncedPlayer videoId={vid} playback={s.playback} sound={broadcast && armed} showSound={!broadcast} />
       <Stack sx={{ p: 2.5, gap: 2, overflow: 'hidden', borderLeft: '1px solid rgba(255,255,255,0.1)' }}>
         <Typography variant="h6" fontWeight={800} lineHeight={1.3}>{s.title}</Typography>
         <Box sx={{ bgcolor: 'white', borderRadius: 2, p: 1.5, textAlign: 'center' }}>
@@ -123,5 +156,5 @@ function TvInner() {
         </Box>
       )}
     </Box>
-  )
+  </>)
 }

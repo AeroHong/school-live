@@ -36,13 +36,15 @@ const DRIFT_SEC = 2
  * 방송 상태를 따라 재생하는 플레이어. 사람이 직접 조작하지 못하게 덮개를 씌우고(소리 켜기만),
  * 처음엔 음소거로 자동 재생한다(브라우저 정책). onDuration으로 영상 길이를 알려 준다.
  */
-export function SyncedPlayer({ videoId, playback, showSound = true, onDuration, sx }) {
+export function SyncedPlayer({ videoId, playback, showSound = true, sound = false, onDuration, sx }) {
   const holder = useRef(null)
   const player = useRef(null)
   const [ready, setReady] = useState(false)
   const [muted, setMuted] = useState(true)
   const pb = useRef(playback)
   pb.current = playback
+  const soundRef = useRef(sound)
+  soundRef.current = sound
 
   useEffect(() => {
     let dead = false
@@ -58,7 +60,7 @@ export function SyncedPlayer({ videoId, playback, showSound = true, onDuration, 
         events: {
           onReady: (e) => {
             if (dead) return
-            e.target.mute()
+            if (soundRef.current) { e.target.unMute(); e.target.setVolume(100); setMuted(false) } else e.target.mute()
             onDuration?.(e.target.getDuration())
             setReady(true)
           },
@@ -92,6 +94,9 @@ export function SyncedPlayer({ videoId, playback, showSound = true, onDuration, 
     const t = setInterval(sync, 3000)
     return () => clearInterval(t)
   }, [ready, playback?.state, playback?.at, playback?.updatedAt?.toMillis?.()]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 방송실PC: 화면을 한 번 눌러 둔 뒤에는 처음부터 소리 켠 채로
+  useEffect(() => { if (sound && ready) { player.current?.unMute?.(); player.current?.setVolume?.(100); setMuted(false) } }, [sound, ready])
 
   const unmute = () => { player.current?.unMute?.(); player.current?.setVolume?.(100); setMuted(false) }
 

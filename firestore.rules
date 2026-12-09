@@ -138,7 +138,7 @@ service cloud.firestore {
       match /rtc/{docId} {
         allow read: if signedIn() && !isStudentEmail() && canView(sess());
         allow create, update: if signedIn() && !isStudentEmail() && canView(sess())
-          && request.resource.data.keys().hasOnly(['offer', 'answer', 'offerAt', 'answerAt', 'offerBy', 'answerBy', 'note'])
+          && request.resource.data.keys().hasOnly(['offer', 'answer', 'offerId', 'forWant', 'forOffer', 'want', 'wantAt', 'offerAt', 'answerAt', 'offerBy', 'answerBy', 'note'])
           && (!('offer' in request.resource.data) || request.resource.data.offer == null || (request.resource.data.offer is string && request.resource.data.offer.size() < 20000))
           && (!('answer' in request.resource.data) || request.resource.data.answer == null || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000));
         allow delete: if staff();

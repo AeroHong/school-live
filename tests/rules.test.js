@@ -143,8 +143,9 @@ test('나도 궁금해요: likes 문서와 함께 +1/-1만, 두 번은 안 된�
 })
 
 test('음성 연결 정보: 교사 계정만 읽고 쓴다', async () => {
-  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/test'), { offer: 'v=0', offerAt: 1, offerBy: users.host.email }))
-  await assertSucceeds(updateDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { answer: 'v=0', answerAt: 2, answerBy: users.teacher.email }))
+  await assertSucceeds(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { want: 'w1', wantAt: 1 }))
+  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/test'), { offer: 'v=0', offerId: 'o1', forWant: 'w1', offerAt: 1, offerBy: users.host.email, answer: null, forOffer: null }, { merge: true }))
+  await assertSucceeds(updateDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { answer: 'v=0', forOffer: 'o1', answerAt: 2, answerBy: users.teacher.email }))
   await assertSucceeds(getDoc(doc(as(users.teacher), 'sessions/s1/rtc/test')))
   await assertFails(getDoc(doc(as(users.stu), 'sessions/s1/rtc/test')))
   await assertFails(setDoc(doc(as(users.stu), 'sessions/s1/rtc/x'), { offer: 'v=0' }))

@@ -11,32 +11,9 @@ import Gate, { Denied } from '../components/Gate'
 import { useAuth } from '../lib/auth'
 import { useSession } from '../lib/data'
 import { pathLabel, rtcStats, startReceiver, startSender } from '../lib/rtc'
+import { useLevel } from '../lib/useLevel'
 
 const DOC = 'test'
-
-/** 소리 크기(0~1) — 마이크·받은 소리 막대 */
-function useLevel(stream) {
-  const [level, setLevel] = useState(0)
-  useEffect(() => {
-    if (!stream) { setLevel(0); return undefined }
-    const ctx = new AudioContext()
-    const an = ctx.createAnalyser()
-    an.fftSize = 512
-    ctx.createMediaStreamSource(stream).connect(an)
-    const buf = new Uint8Array(an.fftSize)
-    let raf
-    const tick = () => {
-      an.getByteTimeDomainData(buf)
-      let sum = 0
-      for (const v of buf) sum += ((v - 128) / 128) ** 2
-      setLevel(Math.min(1, Math.sqrt(sum / buf.length) * 4))
-      raf = requestAnimationFrame(tick)
-    }
-    tick()
-    return () => { cancelAnimationFrame(raf); ctx.close() }
-  }, [stream])
-  return level
-}
 
 /** 시험용 「삐」 소리 — 1초마다 짧게(지연을 귀로 비교) */
 function beepStream() {
@@ -75,7 +52,7 @@ function Stats({ s, role }) {
   )
 }
 
-const STATE = { new: '준비', connecting: '연결 중…', connected: '연결됨', disconnected: '끊김(다시 연결 중)', failed: '연결 실패', closed: '닫힘', answered: '응답 보냄 — 연결 중…' }
+const STATE = { waiting: '방송실PC를 기다리는 중…', new: '준비', connecting: '연결 중…', connected: '연결됨', disconnected: '끊김(다시 연결 중)', failed: '연결 실패', closed: '닫힘', answered: '응답 보냄 — 연결 중…' }
 
 export default function LinkTest() {
   return <Gate title="음성 연결 시험" hint="교사 계정으로 로그인하세요."><LinkTestInner /></Gate>
@@ -103,7 +80,7 @@ function LinkTestInner() {
           <Stack spacing={2}>
             <Alert severity="info">
               메인 PC(방송을 진행하는 PC)의 마이크 소리가 방송실PC로 바로 가는지 시험합니다. 두 PC에서 이 화면을 열고 각각 역할을 고르세요.
-              방송실PC를 먼저 「받기」로 두고, 메인 PC에서 「연결 시작」을 누르면 됩니다.
+              어느 쪽을 먼저 눌러도 됩니다(끊기면 저절로 다시 연결).
             </Alert>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
               <Button size="large" variant="contained" startIcon={<MicIcon />} onClick={() => setRole('send')} sx={{ flex: 1, py: 3, fontSize: 18 }}>메인 PC (보내기)</Button>
@@ -141,8 +118,7 @@ function Sender({ sid, email }) {
         audio: { echoCancellation: opts.echo, noiseSuppression: opts.noise, autoGainControl: opts.agc, channelCount: 2, sampleRate: 48000 },
       })
       setStream(st)
-      setState('connecting')
-      link.current = await startSender({ sid, docId: DOC, stream: st, email, onState: setState })
+      link.current = startSender({ sid, docId: DOC, stream: st, email, onState: setState })
     } catch (e) { setErr(e.name === 'NotAllowedError' ? '마이크 권한이 막혀 있습니다. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요.' : e.message) }
   }
   const stop = () => { link.current?.stop(); link.current = null; stream?.getTracks().forEach((t) => t.stop()); stream?.stop?.(); setStream(null); setState(null); setStats(null) }
@@ -176,7 +152,7 @@ function Sender({ sid, email }) {
             <LinearProgress variant="determinate" value={level * 100} sx={{ flex: 1, height: 10, borderRadius: 5 }} />
           </Stack>
           <Stats s={stats} role="send" />
-          {state === 'connecting' && <Typography variant="body2" color="text.secondary" mt={1}>방송실PC에서 이 시험 화면을 열고 「방송실PC (받기)」를 골라 두었는지 확인하세요.</Typography>}
+          {state === 'waiting' && <Typography variant="body2" color="text.secondary" mt={1}>방송실PC에서 이 시험 화면을 열고 「방송실PC (받기)」를 골라 두었는지 확인하세요.</Typography>}
           {state === 'failed' && <Alert severity="warning" sx={{ mt: 1 }}>직접 연결이 되지 않았습니다. 두 PC가 서로 다른 망이거나 방화벽이 막는 것 같습니다 — 이 경우 Google Meet로 소리를 연결하세요.</Alert>}
         </Paper>
       )}

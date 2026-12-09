@@ -14,6 +14,7 @@ import SettingsIcon from '@mui/icons-material/Settings'
 import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
 import VideoControl from '../components/VideoControl'
+import MicPanel from '../components/MicPanel'
 import { useAuth } from '../lib/auth'
 import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
 import { parseEmails } from '../lib/identity'
@@ -82,7 +83,8 @@ function HostInner() {
           <Paper variant="outlined" sx={{ p: 1.5 }}>
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography variant="body2" fontWeight={700}>링크</Typography>
-              <LinkChip label="방송 화면(방송실PC·추가PC·관리자PC)" url={`${origin}/tv/${sid}`} />
+              <LinkChip label="방송 화면 — 방송실PC" url={`${origin}/tv/${sid}?pc=broadcast`} />
+              <LinkChip label="방송 화면 — 추가PC·관리자PC" url={`${origin}/tv/${sid}`} />
               <LinkChip label="음성 연결 시험(메인 PC ↔ 방송실PC)" url={`${origin}/link/${sid}`} />
               <LinkChip label="학생 질문(QR)" url={`${origin}/q/${sid}`} />
               <Box flex={1} />
@@ -98,6 +100,8 @@ function HostInner() {
           {isManager && <Collapse in={showSettings}><Settings s={s} sid={sid} email={email} onDone={(t) => { setShowSettings(false); setMsg({ kind: 'success', text: t }) }}
             onDelete={async () => { if (window.confirm(`세션 「${s.title}」을(를) 지웁니다. 질문은 남지만 화면에서 볼 수 없게 됩니다. 계속할까요?`)) { await deleteSession(sid); nav('/') } }} /></Collapse>}
           {!youtubeId(s.youtubeUrl) && isManager && <Alert severity="info">YouTube 영상 주소가 없어 방송 화면은 라디오 화면으로 나옵니다. 영상을 틀려면 설정(톱니바퀴)에 넣어 주세요.</Alert>}
+
+          <MicPanel sid={sid} email={email} />
 
           {youtubeId(s.youtubeUrl) && s.screen !== 'radio' && (
             <VideoControl sid={sid} videoId={youtubeId(s.youtubeUrl)} playback={s.playback} onError={(e) => setMsg({ kind: 'error', text: e.message })} />
