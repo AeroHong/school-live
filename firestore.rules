@@ -6,17 +6,22 @@ rules_version = '2';
 //  · 관리자: 아래 SUPER 또는 config/app.admins — 세션을 만든다
 //  · 세션 관리자: 세션을 만든 사람(owner) — 설정·발표자/담당자 지정
 //  · 발표자·담당자: 세션 hostEmails — 질문 승인·숨김·답글·「지금 답변 중」
+//  · 음성 담당: 세션 voiceEmail(없으면 owner) — 발표자·담당자 중 한 명만 메인 PC 음성을 보낸다
 //  · 학교 계정: 이메일 도메인이 세션 domains에 있는 사람 — 세션과 승인된 공개 질문을 본다(교실 TV는 교사 계정)
 //  · 학생: 학교 계정 중 이메일 앞부분이 9자리 숫자(입학 연도 4 + 학번 5) — 질문을 남긴다
 //
 // 데이터
 //  /config/app                         { admins: [email] }
 //  /sessions/{sid}                     { title, youtubeUrl, owner, hostEmails[], hostRoles{email: '발표자'|'담당자'}, hostNames{},
-//                                        domains[], open, approval, nowAnswering, createdAt }
+//                                        domains[], open, approval, nowAnswering, voiceEmail, createdAt }
 //  /sessions/{sid}/questions/{qid}     { text, visibility, approved, hidden, answered, authorUid, grade, likeCount, replies[], createdAt }
 //                                        — 다른 학생도 읽으므로 이름·학번은 넣지 않는다
 //  /sessions/{sid}/authors/{uid}       { email, hakbeon, name, grade } — 본인과 발표자·담당자만
 //  /sessions/{sid}/likes/{uid_qid}     { uid, qid } — 「나도 궁금해요」
+//  /sessions/{sid}/rtc/_sender         { epoch, by, at } — 음성 담당이 송출을 켤 때마다 새 epoch
+//  /sessions/{sid}/rtc/main            방송실PC ↔ 음성 담당 연결 정보
+//  /sessions/{sid}/rtc/{uid}           시청하는 선생님 본인 ↔ 음성 담당 연결 정보
+//  /sessions/{sid}/rtc/test            음성 연결 시험(발표자·담당자 누구나 보내기)
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null && request.auth.token.email_verified == true; }
@@ -47,7 +52,7 @@ service cloud.firestore {
       }
 
       function validSession(d) {
-        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'maxQuestions', 'screen', 'playback', 'createdAt', 'updatedAt'])
+        return d.keys().hasOnly(['title', 'youtubeUrl', 'owner', 'hostEmails', 'hostRoles', 'hostNames', 'domains', 'open', 'approval', 'nowAnswering', 'maxQuestions', 'screen', 'playback', 'voiceEmail', 'createdAt', 'updatedAt'])
           && d.title is string && d.title.size() > 0 && d.title.size() <= 100
           && d.youtubeUrl is string && d.youtubeUrl.size() <= 300
           && d.owner is string && d.hostEmails is list && d.hostEmails.size() <= 30 && d.owner in d.hostEmails
@@ -55,6 +60,7 @@ service cloud.firestore {
           && d.open is bool && d.approval is bool
           && (!('screen' in d) || d.screen in ['video', 'radio'])
           && (!('playback' in d) || validPlayback(d.playback))
+          && (!('voiceEmail' in d) || (d.voiceEmail is string && d.voiceEmail in d.hostEmails))
           && (!('maxQuestions' in d) || (d.maxQuestions is int && d.maxQuestions >= 1 && d.maxQuestions <= 50));
       }
 
@@ -134,14 +140,28 @@ service cloud.firestore {
         allow delete: if staff() || (signedIn() && resource.data.authorUid == request.auth.uid && resource.data.answered == false && resource.data.replies.size() == 0);
       }
 
-      // 음성 연결(WebRTC) 정보 교환 — 메인 PC ↔ 방송실PC. 교사 계정만(학생 X)
+      // 음성 연결(WebRTC) 정보 교환 — 교사 계정만(학생 X)
+      //  · 보내는 쪽(offer…)은 음성 담당만 — 메인 PC 마이크는 한 사람. 시험 문서(test)는 발표자·담당자 누구나
+      //  · 받는 쪽(want·answer…)은 방송실PC(main, 교사 계정)와 시청자 본인 문서({uid})
       match /rtc/{docId} {
-        allow read: if signedIn() && !isStudentEmail() && canView(sess());
-        allow create, update: if signedIn() && !isStudentEmail() && canView(sess())
-          && request.resource.data.keys().hasOnly(['offer', 'answer', 'offerId', 'forWant', 'forOffer', 'want', 'wantAt', 'offerAt', 'answerAt', 'offerBy', 'answerBy', 'note'])
-          && (!('offer' in request.resource.data) || request.resource.data.offer == null || (request.resource.data.offer is string && request.resource.data.offer.size() < 20000))
-          && (!('answer' in request.resource.data) || request.resource.data.answer == null || (request.resource.data.answer is string && request.resource.data.answer.size() < 20000));
-        allow delete: if staff();
+        function teacherView() { return signedIn() && !isStudentEmail() && canView(sess()); }
+        function isVoice() { let s = sess(); return signedIn() && email() == s.get('voiceEmail', s.owner); }
+        function changed() { return resource == null ? request.resource.data.keys() : request.resource.data.diff(resource.data).affectedKeys(); }
+        function sdpOk(d, k) { return !(k in d) || d[k] == null || (d[k] is string && d[k].size() < 20000); }
+        function validRtc(d) {
+          return d.keys().hasOnly(['offer', 'answer', 'offerId', 'forWant', 'forOffer', 'want', 'wantAt', 'forEpoch', 'offerAt', 'answerAt', 'offerBy', 'answerBy', 'note'])
+            && sdpOk(d, 'offer') && sdpOk(d, 'answer');
+        }
+        function offerSide() { return changed().hasAny(['offer', 'offerId', 'forWant', 'offerAt', 'offerBy']); }
+        function receiverDoc() { return docId == 'main' || docId == 'test' || docId == request.auth.uid; }
+
+        allow read: if teacherView() && (staff() || docId == '_sender' || receiverDoc());
+        allow create, update: if teacherView() && (
+          (docId == '_sender' && isVoice() && request.resource.data.keys().hasOnly(['epoch', 'by', 'at']) && request.resource.data.by == email())
+          || (docId != '_sender' && validRtc(request.resource.data) && (
+            (offerSide() && ((docId == 'test' && staff()) || (docId != 'test' && isVoice())))
+            || (!offerSide() && receiverDoc()))));
+        allow delete: if staff() || (signedIn() && docId == request.auth.uid);
       }
 
       match /likes/{likeId} {

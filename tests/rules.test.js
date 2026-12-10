@@ -142,14 +142,51 @@ test('나도 궁금해요: likes 문서와 함께 +1/-1만, 두 번은 안 된�
   await assertSucceeds(un.commit())
 })
 
-test('음성 연결 정보: 교사 계정만 읽고 쓴다', async () => {
+test('음성 연결 시험(test): 교사 계정만 읽고 쓰고, 보내기는 발표자·담당자', async () => {
   await assertSucceeds(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { want: 'w1', wantAt: 1 }))
   await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/test'), { offer: 'v=0', offerId: 'o1', forWant: 'w1', offerAt: 1, offerBy: users.host.email, answer: null, forOffer: null }, { merge: true }))
+  await assertFails(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { offer: 'v=1', offerId: 'o2' }, { merge: true }))
   await assertSucceeds(updateDoc(doc(as(users.teacher), 'sessions/s1/rtc/test'), { answer: 'v=0', forOffer: 'o1', answerAt: 2, answerBy: users.teacher.email }))
   await assertSucceeds(getDoc(doc(as(users.teacher), 'sessions/s1/rtc/test')))
   await assertFails(getDoc(doc(as(users.stu), 'sessions/s1/rtc/test')))
   await assertFails(setDoc(doc(as(users.stu), 'sessions/s1/rtc/x'), { offer: 'v=0' }))
   await assertFails(setDoc(doc(as(users.outsider), 'sessions/s1/rtc/x'), { offer: 'v=0' }))
+})
+
+test('음성 송출: 음성 담당(없으면 만든 사람)만 보내고, 시청 선생님은 자기 문서로 받는다', async () => {
+  const offer = (by) => ({ offer: 'v=0', offerId: 'o1', forWant: 'w1', offerAt: 1, offerBy: by, answer: null, forOffer: null })
+  // voiceEmail이 없으면 만든 사람(admin)이 음성 담당 — 다른 발표자는 못 보낸다
+  await assertSucceeds(setDoc(doc(as(users.admin), 'sessions/s1/rtc/_sender'), { epoch: 'e1', by: users.admin.email, at: 1 }))
+  await assertFails(setDoc(doc(as(users.host), 'sessions/s1/rtc/_sender'), { epoch: 'e2', by: users.host.email, at: 2 }))
+  await assertFails(setDoc(doc(as(users.host), 'sessions/s1/rtc/main'), offer(users.host.email), { merge: true }))
+  // 음성 담당을 발표자로 바꾸면 발표자만
+  await assertSucceeds(updateDoc(doc(as(users.admin), 'sessions/s1'), { voiceEmail: users.host.email }))
+  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/_sender'), { epoch: 'e3', by: users.host.email, at: 3 }))
+  await assertFails(setDoc(doc(as(users.host), 'sessions/s1/rtc/_sender'), { epoch: 'e4', by: users.admin.email, at: 4 }))
+  await assertFails(setDoc(doc(as(users.admin), 'sessions/s1/rtc/main'), offer(users.admin.email), { merge: true }))
+  // 방송실PC(교사 계정)가 main에 요청 → 음성 담당이 답
+  await assertSucceeds(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/main'), { want: 'w1', wantAt: 1, forEpoch: 'e3' }, { merge: true }))
+  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/main'), offer(users.host.email), { merge: true }))
+  await assertSucceeds(updateDoc(doc(as(users.teacher), 'sessions/s1/rtc/main'), { answer: 'v=0', forOffer: 'o1', answerAt: 2, answerBy: users.teacher.email }))
+  // 시청 선생님: 자기 uid 문서만 쓰고 읽고 지운다. 음성 담당은 모든 문서를 본다
+  await assertSucceeds(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/teacher'), { want: 'w9', wantAt: 1, forEpoch: 'e3' }))
+  await assertFails(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/someone'), { want: 'w9', wantAt: 1, forEpoch: 'e3' }))
+  await assertFails(getDoc(doc(as(users.teacher), 'sessions/s1/rtc/someone')))
+  await assertSucceeds(getDoc(doc(as(users.teacher), 'sessions/s1/rtc/_sender')))
+  await assertSucceeds(getDocs(collection(as(users.host), 'sessions/s1/rtc')))
+  await assertFails(getDocs(collection(as(users.teacher), 'sessions/s1/rtc')))
+  await assertSucceeds(setDoc(doc(as(users.host), 'sessions/s1/rtc/teacher'), offer(users.host.email), { merge: true }))
+  await assertFails(setDoc(doc(as(users.teacher), 'sessions/s1/rtc/teacher'), { offer: 'v=1', offerId: 'x' }, { merge: true }))
+  await assertSucceeds(deleteDoc(doc(as(users.teacher), 'sessions/s1/rtc/teacher')))
+  // 학생은 시청 화면을 열어도 음성은 못 받는다
+  await assertFails(setDoc(doc(as(users.stu), 'sessions/s1/rtc/stu'), { want: 'w1', wantAt: 1, forEpoch: 'e3' }))
+  await assertFails(getDoc(doc(as(users.stu), 'sessions/s1/rtc/_sender')))
+})
+
+test('음성 담당 지정: 세션 관리자만, 발표자·담당자 중에서만', async () => {
+  await assertFails(updateDoc(doc(as(users.host), 'sessions/s1'), { voiceEmail: users.host.email }))
+  await assertFails(updateDoc(doc(as(users.admin), 'sessions/s1'), { voiceEmail: users.teacher.email }))
+  await assertSucceeds(updateDoc(doc(as(users.admin), 'sessions/s1'), { voiceEmail: users.host.email }))
 })
 
 test('삭제: 학생은 답변 전 자기 질문만', async () => {

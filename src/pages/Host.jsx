@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { serverTimestamp } from 'firebase/firestore'
 import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
 import {
-  Alert, AppBar, Badge, Box, Button, Chip, Container, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Paper,
+  Alert, AppBar, Badge, Box, Button, Chip, Container, Dialog, DialogContent, DialogTitle, FormControlLabel, IconButton, MenuItem, Paper, Radio,
   Snackbar, Stack, Switch, Tab, Tabs, TextField, ToggleButton, ToggleButtonGroup, Toolbar, Tooltip, Typography,
 } from '@mui/material'
 import ArrowBackIcon from '@mui/icons-material/ArrowBack'
@@ -18,7 +18,7 @@ import VisibilityOffIcon from '@mui/icons-material/VisibilityOff'
 import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
 import VideoControl from '../components/VideoControl'
-import MicPanel from '../components/MicPanel'
+import MicPanel, { voiceOf } from '../components/MicPanel'
 import { useAuth } from '../lib/auth'
 import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
 import { parseEmails } from '../lib/identity'
@@ -105,7 +105,7 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', md: '380px 1fr', lg: '420px 1fr' }, alignItems: 'start' }}>
           {/* 왼쪽: 방송 제어 — 질문을 스크롤해도 늘 보이게 */}
           <Stack spacing={2} sx={{ position: { md: 'sticky' }, top: { md: 80 }, maxHeight: { md: 'calc(100dvh - 96px)' }, overflowY: { md: 'auto' }, pb: { md: 1 } }}>
-            <Panel title="방송 화면" hint="방송실PC·추가PC·관리자PC가 따라갑니다">
+            <Panel title="방송 화면" hint="방송실PC·시청 화면이 따라갑니다">
               <ToggleButtonGroup fullWidth exclusive value={screen} onChange={(_, v) => v && run(() => updateSession(sid, { screen: v }))} sx={{ mb: 1.5 }}>
                 <ToggleButton value="video" disabled={!vid} sx={{ py: 1.25 }}><MovieIcon sx={{ mr: 1 }} />영상</ToggleButton>
                 <ToggleButton value="radio" sx={{ py: 1.25 }}><RadioIcon sx={{ mr: 1 }} />라디오</ToggleButton>
@@ -128,12 +128,12 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
               ) : <Typography variant="body2" color="text.secondary">질문 카드의 <b>「지금 답변」</b>을 누르면 방송 화면에 크게 뜹니다.</Typography>}
             </Panel>
 
-            <MicPanel sid={sid} email={email} />
+            <MicPanel sid={sid} s={s} email={email} isManager={isManager} onOpenSettings={() => setShowSettings(true)} />
 
             <Panel title="링크">
               <Stack spacing={0.5}>
                 <LinkRow label="방송 화면 — 방송실PC" hint="교실 TV로 송출, 한 대에서만" url={`${origin}/tv/${sid}?pc=broadcast`} onCopy={() => say('주소를 복사했습니다.')} />
-                <LinkRow label="방송 화면 — 추가PC·관리자PC" hint="보기만(메인 PC 음성 없음)" url={`${origin}/tv/${sid}`} onCopy={() => say('주소를 복사했습니다.')} />
+                <LinkRow label="방송 시청 — 선생님들께 보낼 주소" hint="영상·질문·메인 PC 음성 · 학교 교사 계정" url={`${origin}/tv/${sid}`} onCopy={() => say('시청 주소를 복사했습니다. 선생님들께 보내 주세요.')} />
                 <LinkRow label="학생 질문" hint="방송 화면 QR과 같은 주소" url={`${origin}/q/${sid}`} onCopy={() => say('주소를 복사했습니다.')} />
                 <LinkRow label="음성 연결 시험" hint="메인 PC ↔ 방송실PC" url={`${origin}/link/${sid}`} onCopy={() => say('주소를 복사했습니다.')} />
               </Stack>
@@ -243,6 +243,7 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
   const init = () => ({
     title: s.title, youtubeUrl: s.youtubeUrl || '', domains: s.domains.join(', '), approval: s.approval, maxQuestions: s.maxQuestions || DEFAULT_MAX_QUESTIONS,
     hosts: s.hostEmails.map((e) => ({ email: e, role: s.hostRoles?.[e] || '담당자', name: s.hostNames?.[e] || '' })),
+    voice: voiceOf(s),
   })
   const [f, setF] = useState(init)
   const [add, setAdd] = useState('')
@@ -259,6 +260,8 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
     const domains = [...new Set(f.domains.split(/[\s,;]+/).map((d) => d.trim().toLowerCase().replace(/^@/, '')).filter(Boolean))]
     if (f.youtubeUrl.trim() && !youtubeId(f.youtubeUrl)) { setErr('YouTube 주소를 읽지 못했습니다. 영상 공유 주소(youtu.be/… 또는 youtube.com/watch?v=…)를 넣어 주세요.'); return }
     const hosts = f.hosts.some((h) => h.email === s.owner) ? f.hosts : [{ email: s.owner, role: '담당자', name: '' }, ...f.hosts]
+    // 음성 담당은 발표자·담당자 중 한 명 — 목록에서 빠졌으면 만든 사람으로
+    const voiceEmail = hosts.some((h) => h.email === f.voice) ? f.voice : s.owner
     try {
       await updateSession(sid, {
         title: f.title.trim() || s.title, youtubeUrl: f.youtubeUrl.trim(), domains, approval: f.approval,
@@ -267,6 +270,7 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
         hostEmails: hosts.map((h) => h.email),
         hostRoles: Object.fromEntries(hosts.map((h) => [h.email, h.role])),
         hostNames: Object.fromEntries(hosts.filter((h) => h.name.trim()).map((h) => [h.email, h.name.trim()])),
+        voiceEmail,
       })
       onDone('설정을 저장했습니다.')
     } catch (e) { setErr(e.message) }
@@ -285,16 +289,21 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
       </Stack>
       <Box>
         <Typography fontWeight={800} mb={0.5}>발표자·담당자</Typography>
-        <Typography variant="body2" color="text.secondary" mb={1.25}>질문 승인·답글·「지금 답변」·방송 제어를 할 수 있습니다. 작성자 학번·이름이 보입니다(학생들에게는 「n학년 학생」).</Typography>
+        <Typography variant="body2" color="text.secondary" mb={1.25}>질문 승인·답글·「지금 답변」·방송 제어를 할 수 있습니다. 작성자 학번·이름이 보입니다(학생들에게는 「n학년 학생」).
+          <b> 「음성」으로 고른 한 명만</b> 메인 PC 마이크를 켜서 방송실PC·시청 선생님들께 소리를 보냅니다.</Typography>
         <Stack spacing={1}>
           {f.hosts.map((h, i) => (
             <Stack key={h.email} direction="row" spacing={1} alignItems="center">
+              <Tooltip title="음성 담당(마이크를 켜는 사람)">
+                <FormControlLabel sx={{ m: 0, flexShrink: 0 }} label={<Typography variant="caption" fontWeight={700} color={f.voice === h.email ? 'error.main' : 'text.secondary'}>음성</Typography>}
+                  control={<Radio size="small" color="error" checked={f.voice === h.email} onChange={() => setF({ ...f, voice: h.email })} />} />
+              </Tooltip>
               <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>{h.email}{h.email === s.owner ? ' (만든 사람)' : ''}</Typography>
               <TextField select size="small" value={h.role} onChange={(e) => setHost(i, { role: e.target.value })} sx={{ width: 110 }}>
                 {ROLES.map((r) => <MenuItem key={r} value={r}>{r}</MenuItem>)}
               </TextField>
               <TextField size="small" placeholder="답글에 보일 이름" value={h.name} onChange={(e) => setHost(i, { name: e.target.value })} sx={{ width: 160 }} />
-              <IconButton size="small" disabled={h.email === s.owner} onClick={() => setF({ ...f, hosts: f.hosts.filter((_, j) => j !== i) })} aria-label="빼기"><DeleteIcon fontSize="small" /></IconButton>
+              <IconButton size="small" disabled={h.email === s.owner} onClick={() => setF({ ...f, hosts: f.hosts.filter((_, j) => j !== i), ...(f.voice === h.email ? { voice: s.owner } : {}) })} aria-label="빼기"><DeleteIcon fontSize="small" /></IconButton>
             </Stack>
           ))}
           <Stack direction="row" spacing={1}>

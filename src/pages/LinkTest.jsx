@@ -12,6 +12,7 @@ import { useAuth } from '../lib/auth'
 import { useSession } from '../lib/data'
 import { pathLabel, rtcStats, startReceiver, startSender } from '../lib/rtc'
 import { useLevel } from '../lib/useLevel'
+import { hasTurn, loadIceServers } from '../lib/turn'
 
 const DOC = 'test'
 
@@ -49,6 +50,16 @@ function Stats({ s, role }) {
     <Box component="table" sx={{ borderCollapse: 'collapse', '& td': { py: 0.5, pr: 3, fontSize: 15 } }}>
       <tbody>{rows.map(([k, v]) => <tr key={k}><td style={{ color: '#666' }}>{k}</td><td><b>{v}</b></td></tr>)}</tbody>
     </Box>
+  )
+}
+
+/** 중계 서버(TURN) 준비 여부 — 학교 밖·방화벽 뒤에서는 이게 있어야 연결된다 */
+function TurnNote({ turn }) {
+  if (turn === null) return null
+  return (
+    <Typography variant="caption" color={turn ? 'success.main' : 'warning.main'} component="div" mt={1}>
+      {turn ? '중계 서버(TURN) 준비됨 — 직접 연결이 막히면 중계로 연결합니다.' : '중계 서버 정보를 받지 못했습니다 — 같은 망(교내)에서만 연결될 수 있습니다.'}
+    </Typography>
   )
 }
 
@@ -99,6 +110,7 @@ function Sender({ sid, email }) {
   const [state, setState] = useState(null)
   const [stats, setStats] = useState(null)
   const [err, setErr] = useState(null)
+  const [turn, setTurn] = useState(null)
   const link = useRef(null)
   const level = useLevel(stream)
 
@@ -118,7 +130,9 @@ function Sender({ sid, email }) {
         audio: { echoCancellation: opts.echo, noiseSuppression: opts.noise, autoGainControl: opts.agc, channelCount: 2, sampleRate: 48000 },
       })
       setStream(st)
-      link.current = startSender({ sid, docId: DOC, stream: st, email, onState: setState })
+      const iceServers = await loadIceServers(sid)
+      setTurn(hasTurn(iceServers))
+      link.current = startSender({ sid, docId: DOC, stream: st, email, iceServers, onState: setState })
     } catch (e) { setErr(e.name === 'NotAllowedError' ? '마이크 권한이 막혀 있습니다. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요.' : e.message) }
   }
   const stop = () => { link.current?.stop(); link.current = null; stream?.getTracks().forEach((t) => t.stop()); stream?.stop?.(); setStream(null); setState(null); setStats(null) }
@@ -152,8 +166,9 @@ function Sender({ sid, email }) {
             <LinearProgress variant="determinate" value={level * 100} sx={{ flex: 1, height: 10, borderRadius: 5 }} />
           </Stack>
           <Stats s={stats} role="send" />
+          <TurnNote turn={turn} />
           {state === 'waiting' && <Typography variant="body2" color="text.secondary" mt={1}>방송실PC에서 이 시험 화면을 열고 「방송실PC (받기)」를 골라 두었는지 확인하세요.</Typography>}
-          {state === 'failed' && <Alert severity="warning" sx={{ mt: 1 }}>직접 연결이 되지 않았습니다. 두 PC가 서로 다른 망이거나 방화벽이 막는 것 같습니다 — 이 경우 Google Meet로 소리를 연결하세요.</Alert>}
+          {state === 'failed' && <Alert severity="warning" sx={{ mt: 1 }}>직접 연결이 되지 않았습니다. 중계 서버로도 연결되지 않았습니다. 학교 방화벽이 막는 것 같습니다 — 정보부에 turn.cloudflare.com(443·3478) 허용을 요청하거나, Google Meet로 소리를 연결하세요.</Alert>}
         </Paper>
       )}
     </Stack>
@@ -165,15 +180,22 @@ function Receiver({ sid, email }) {
   const [stream, setStream] = useState(null)
   const [stats, setStats] = useState(null)
   const [playing, setPlaying] = useState(false)
+  const [turn, setTurn] = useState(null)
   const audio = useRef(null)
   const pcRef = useRef(null)
   const level = useLevel(stream)
 
   useEffect(() => {
-    const r = startReceiver({ sid, docId: DOC, email, onState: setState, onTrack: setStream, onPc: (pc) => { pcRef.current = pc } })
+    let r = null
+    let dead = false
+    loadIceServers(sid).then((iceServers) => {
+      if (dead) return
+      setTurn(hasTurn(iceServers))
+      r = startReceiver({ sid, docId: DOC, email, iceServers, onState: setState, onTrack: setStream, onPc: (pc) => { pcRef.current = pc } })
+    })
     let prev = null
     const t = setInterval(async () => { if (pcRef.current) { prev = await rtcStats(pcRef.current, prev); setStats(prev) } }, 1000)
-    return () => { clearInterval(t); r.stop() }
+    return () => { dead = true; clearInterval(t); r?.stop() }
   }, [sid, email])
   useEffect(() => { if (audio.current && stream) { audio.current.srcObject = stream; audio.current.play().then(() => setPlaying(true)).catch(() => setPlaying(false)) } }, [stream])
 
@@ -193,7 +215,8 @@ function Receiver({ sid, email }) {
           <LinearProgress variant="determinate" value={level * 100} color="success" sx={{ flex: 1, height: 10, borderRadius: 5 }} />
         </Stack>
         <Stats s={stats} role="recv" />
-        {state === 'failed' && <Alert severity="warning" sx={{ mt: 1 }}>직접 연결이 되지 않았습니다. 두 PC가 서로 다른 망이거나 방화벽이 막는 것 같습니다 — 이 경우 Google Meet로 소리를 연결하세요.</Alert>}
+        <TurnNote turn={turn} />
+        {state === 'failed' && <Alert severity="warning" sx={{ mt: 1 }}>직접 연결이 되지 않았습니다. 중계 서버로도 연결되지 않았습니다. 학교 방화벽이 막는 것 같습니다 — 정보부에 turn.cloudflare.com(443·3478) 허용을 요청하거나, Google Meet로 소리를 연결하세요.</Alert>}
       </Paper>
     </Stack>
   )
