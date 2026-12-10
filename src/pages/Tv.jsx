@@ -50,6 +50,33 @@ function TopQuestions({ list, big }) {
   )
 }
 
+/** 라디오 화면(답변 중이 아닐 때) — 많이 궁금해한 질문을 큰 글씨로 2열 */
+function RadioBoard({ list, total }) {
+  const size = list.length <= 2 ? '4.4vh' : list.length <= 4 ? '3.6vh' : '3vh'
+  return (
+    <Stack sx={{ flex: 1, minHeight: 0, gap: '2vh' }}>
+      <Stack direction="row" alignItems="baseline" spacing={1.5}>
+        <FavoriteIcon sx={{ fontSize: '3.2vh', color: '#ff8a80', alignSelf: 'center' }} />
+        <Typography sx={{ fontSize: '3.2vh', fontWeight: 800 }}>많이 궁금해한 질문</Typography>
+        <Typography sx={{ fontSize: '2.4vh', opacity: 0.6 }}>{total}개</Typography>
+      </Stack>
+      <Box sx={{ flex: 1, minHeight: 0, display: 'grid', gap: '2vh', gridTemplateColumns: list.length === 1 ? '1fr' : '1fr 1fr', gridAutoRows: '1fr', overflow: 'hidden' }}>
+        {list.map((q) => (
+          <Stack key={q.id} sx={{ bgcolor: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.12)', borderRadius: 2.5, p: '2.2vh 1.6vw', minHeight: 0, justifyContent: 'space-between', gap: '1vh' }}>
+            <Typography sx={{ fontSize: size, fontWeight: 700, lineHeight: 1.4, wordBreak: 'keep-all', overflowWrap: 'anywhere', display: '-webkit-box', WebkitLineClamp: list.length <= 2 ? 5 : 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+              {q.text}
+            </Typography>
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ opacity: 0.7 }}>
+              <Typography sx={{ fontSize: '2.2vh' }}>{q.grade}학년</Typography>
+              {q.likeCount > 0 && <><FavoriteIcon sx={{ fontSize: '2.2vh' }} /><Typography sx={{ fontSize: '2.2vh' }}>{q.likeCount}</Typography></>}
+            </Stack>
+          </Stack>
+        ))}
+      </Box>
+    </Stack>
+  )
+}
+
 /** 메인 PC 마이크 소리 받기(끊기면 저절로 다시 연결) — 방송실PC는 rtc/main, 시청 선생님은 rtc/{uid} */
 function VoiceReceiver({ sid, docId, email, viewer, onState }) {
   const audio = useRef(null)
@@ -144,6 +171,8 @@ function TvInner() {
                 {now.text}
               </Typography>
             </Box>
+          ) : top.length ? (
+            <RadioBoard list={top.slice(0, 6)} total={top.length} />
           ) : (
             <Box sx={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '2px dashed rgba(255,255,255,0.25)', borderRadius: 3 }}>
               <Typography sx={{ fontSize: '5vh', fontWeight: 800, opacity: 0.8, textAlign: 'center', lineHeight: 1.4 }}>
@@ -152,14 +181,15 @@ function TvInner() {
             </Box>
           )}
         </Stack>
-        <Stack sx={{ p: '4vh 2vw', gap: '2.5vh', borderLeft: '1px solid rgba(255,255,255,0.1)', overflow: 'hidden' }}>
+        <Stack sx={{ p: '4vh 2vw', gap: '2.5vh', borderLeft: '1px solid rgba(255,255,255,0.1)', overflow: 'hidden', justifyContent: 'center' }}>
           <Box sx={{ bgcolor: 'white', borderRadius: 2, p: '1.5vh', textAlign: 'center' }}>
             {qrBig && <Box component="img" src={qrBig} alt="QR" sx={{ width: '100%', display: 'block' }} />}
             <Typography color="text.primary" fontWeight={800} sx={{ fontSize: '2.6vh', mt: 0.5 }}>{s.open ? 'QR을 찍어 질문하세요' : '질문 받기가 닫혔습니다'}</Typography>
             <Typography color="text.secondary" sx={{ fontSize: '1.8vh' }}>학교 구글 계정 · 공개/비공개 선택</Typography>
           </Box>
-          <Typography sx={{ fontSize: '2.2vh', fontWeight: 700, opacity: 0.7 }}>많이 궁금해한 질문</Typography>
-          <TopQuestions list={top.filter((q) => q.id !== now?.qid).slice(0, 3)} big />
+          {now && top.filter((q) => q.id !== now.qid).length > 0 && (
+            <Typography sx={{ fontSize: '2.2vh', opacity: 0.7, textAlign: 'center' }}>다른 질문 {top.filter((q) => q.id !== now.qid).length}개가 기다리고 있어요</Typography>
+          )}
         </Stack>
       </Box>
     </>)
