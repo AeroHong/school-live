@@ -14,6 +14,7 @@ export default function TeacherPicker({ sid, exclude, onPick }) {
   const [teachers, setTeachers] = useState(null)
   const [loadErr, setLoadErr] = useState(null)
   const [input, setInput] = useState('')
+  const [open, setOpen] = useState(false)
 
   useEffect(() => {
     let dead = false
@@ -37,12 +38,14 @@ export default function TeacherPicker({ sid, exclude, onPick }) {
       <Stack direction="row" spacing={1}>
         <Autocomplete
           fullWidth size="small" freeSolo clearOnBlur={false} value={null}
+          // 클릭만으로는 열지 않고, 이름을 치기 시작하면 목록을 보여 준다
+          open={open && !!input.trim()} onOpen={() => setOpen(true)} onClose={() => setOpen(false)}
           options={options} loading={teachers === null}
-          inputValue={input} onInputChange={(_, v, reason) => { if (reason !== 'reset') setInput(v) }}
+          inputValue={input} onInputChange={(_, v, reason) => { if (reason !== 'reset') { setInput(v); if (v.trim()) setOpen(true) } }}
           getOptionLabel={(t) => (typeof t === 'string' ? t : `${t.name} ${t.email}`)}
           filterOptions={(list, { inputValue }) => {
             const q = inputValue.trim().toLowerCase()
-            if (!q) return list.slice(0, 30)
+            if (!q) return []
             return list.filter((t) => t.name.toLowerCase().includes(q) || t.email.includes(q)).slice(0, 30)
           }}
           onChange={(_, v) => {
