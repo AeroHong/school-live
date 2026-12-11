@@ -19,9 +19,9 @@ import Gate, { Denied } from '../components/Gate'
 import QuestionCard from '../components/QuestionCard'
 import VideoControl from '../components/VideoControl'
 import MicPanel, { voiceOf } from '../components/MicPanel'
+import TeacherPicker from '../components/TeacherPicker'
 import { useAuth } from '../lib/auth'
 import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
-import { parseEmails } from '../lib/identity'
 import { youtubeId } from '../lib/youtube'
 
 const ROLES = ['발표자', '담당자']
@@ -246,14 +246,14 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
     voice: voiceOf(s),
   })
   const [f, setF] = useState(init)
-  const [add, setAdd] = useState('')
   const [err, setErr] = useState(null)
+  const hostSet = useMemo(() => new Set(f.hosts.map((h) => h.email)), [f.hosts])
   useEffect(() => { setF(init()) }, [s.updatedAt?.toMillis?.()]) // eslint-disable-line react-hooks/exhaustive-deps
   const setHost = (i, patch) => setF({ ...f, hosts: f.hosts.map((h, j) => (j === i ? { ...h, ...patch } : h)) })
-  const addHosts = () => {
+  const addHosts = (list) => {
     const have = new Set(f.hosts.map((h) => h.email))
-    setF({ ...f, hosts: [...f.hosts, ...parseEmails(add).filter((e) => !have.has(e)).map((e) => ({ email: e, role: '담당자', name: '' }))] })
-    setAdd('')
+    const fresh = list.filter((t) => !have.has(t.email) && have.add(t.email))
+    if (fresh.length) setF({ ...f, hosts: [...f.hosts, ...fresh.map((t) => ({ email: t.email, role: '담당자', name: t.name || '' }))] })
   }
   const save = async () => {
     setErr(null)
@@ -306,10 +306,7 @@ function Settings({ s, sid, onDone, onCancel, onDelete }) {
               <IconButton size="small" disabled={h.email === s.owner} onClick={() => setF({ ...f, hosts: f.hosts.filter((_, j) => j !== i), ...(f.voice === h.email ? { voice: s.owner } : {}) })} aria-label="빼기"><DeleteIcon fontSize="small" /></IconButton>
             </Stack>
           ))}
-          <Stack direction="row" spacing={1}>
-            <TextField size="small" fullWidth placeholder="이메일 추가(여러 명은 쉼표로)" value={add} onChange={(e) => setAdd(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addHosts()} />
-            <Button variant="outlined" onClick={addHosts} disabled={!parseEmails(add).length}>추가</Button>
-          </Stack>
+          <TeacherPicker sid={sid} exclude={hostSet} onPick={addHosts} />
         </Stack>
       </Box>
       {err && <Alert severity="error">{err}</Alert>}
