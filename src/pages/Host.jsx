@@ -75,6 +75,15 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
   const run = async (fn, ok) => { try { await fn(); if (ok) say(ok) } catch (e) { say(e.message, 'error') } }
   const reply = (q, text) => updateQuestion(sid, q.id, { replies: [...(q.replies || []), { text, role: myRole, name: myName, email, at: Date.now() }] })
   const onAir = (q) => run(() => updateSession(sid, { nowAnswering: q ? { qid: q.id, text: q.text, grade: q.grade } : null }))
+  // 질문 삭제 — 발표자·담당자 누구나. 방송 중인 질문이면 방송에서도 내린다. 되돌릴 수 없으니 확인
+  const removeQ = (q) => {
+    const short = q.text.length > 60 ? `${q.text.slice(0, 60)}…` : q.text
+    if (!window.confirm(`이 질문을 삭제할까요? 되돌릴 수 없습니다.\n\n「${short}」`)) return
+    run(async () => {
+      if (s.nowAnswering?.qid === q.id) await updateSession(sid, { nowAnswering: null })
+      await deleteQuestion(sid, q.id)
+    }, '질문을 삭제했습니다.')
+  }
   const finishAir = () => run(async () => {
     const qid = s.nowAnswering?.qid
     await updateSession(sid, { nowAnswering: null })
@@ -174,7 +183,7 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
                         </Button>
                         <Button size="small" color={q.answered ? 'inherit' : 'success'} startIcon={!q.answered && <CheckIcon />} onClick={() => run(() => updateQuestion(sid, q.id, { answered: !q.answered }))}>{q.answered ? '답변 완료 취소' : '답변 완료'}</Button>
                         <Button size="small" color="inherit" startIcon={!q.hidden && <VisibilityOffIcon />} onClick={() => run(() => updateQuestion(sid, q.id, { hidden: !q.hidden }))}>{q.hidden ? '숨김 해제' : '숨김'}</Button>
-                        {isManager && q.hidden && <Tooltip title="완전히 지우기"><IconButton size="small" onClick={() => window.confirm('이 질문을 완전히 지울까요? 되돌릴 수 없습니다.') && run(() => deleteQuestion(sid, q.id))}><DeleteIcon fontSize="small" /></IconButton></Tooltip>}
+                        <Tooltip title="질문 삭제(되돌릴 수 없음)"><IconButton size="small" aria-label="질문 삭제" onClick={() => removeQ(q)} sx={{ color: 'text.secondary', '&:hover': { color: 'error.main' } }}><DeleteIcon fontSize="small" /></IconButton></Tooltip>
                       </>} />
                   )
                 })}
