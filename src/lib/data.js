@@ -71,6 +71,14 @@ export async function askQuestion(sid, { text, visibility, uid, grade, approval,
   await b.commit()
 }
 export const updateQuestion = (sid, qid, patch) => updateDoc(doc(db, 'sessions', sid, 'questions', qid), patch)
+/** 여러 질문을 한 번에 승인(공개) — 일괄 쓰기는 400개씩 */
+export async function approveMany(sid, qids) {
+  for (let i = 0; i < qids.length; i += 400) {
+    const b = writeBatch(db)
+    qids.slice(i, i + 400).forEach((id) => b.update(doc(db, 'sessions', sid, 'questions', id), { approved: true, hidden: false }))
+    await b.commit()
+  }
+}
 export const deleteQuestion = (sid, qid) => deleteDoc(doc(db, 'sessions', sid, 'questions', qid))
 
 export async function toggleLike(sid, q, uid, liked) {

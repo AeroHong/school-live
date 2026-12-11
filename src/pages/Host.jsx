@@ -10,6 +10,8 @@ import CampaignIcon from '@mui/icons-material/Campaign'
 import CheckIcon from '@mui/icons-material/Check'
 import ContentCopyIcon from '@mui/icons-material/ContentCopy'
 import DeleteIcon from '@mui/icons-material/Delete'
+import DoneAllIcon from '@mui/icons-material/DoneAll'
+import ListAltIcon from '@mui/icons-material/ListAlt'
 import MovieIcon from '@mui/icons-material/Movie'
 import OpenInNewIcon from '@mui/icons-material/OpenInNew'
 import RadioIcon from '@mui/icons-material/Radio'
@@ -21,7 +23,7 @@ import VideoControl from '../components/VideoControl'
 import MicPanel, { voiceOf } from '../components/MicPanel'
 import TeacherPicker from '../components/TeacherPicker'
 import { useAuth } from '../lib/auth'
-import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
+import { ASK_GAP_SEC, DEFAULT_MAX_QUESTIONS, approveMany, byLikes, byNew, deleteQuestion, deleteSession, updateQuestion, updateSession, useAuthors, useQuestions, useSession } from '../lib/data'
 import { youtubeId } from '../lib/youtube'
 
 const ROLES = ['발표자', '담당자']
@@ -84,6 +86,12 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
       await deleteQuestion(sid, q.id)
     }, '질문을 삭제했습니다.')
   }
+  // 승인 대기를 한꺼번에 공개 — 질문이 쏟아질 때
+  const approveAll = () => {
+    const ids = groups.pending.map((q) => q.id)
+    if (!ids.length || !window.confirm(`승인 대기 질문 ${ids.length}개를 모두 공개할까요?`)) return
+    run(() => approveMany(sid, ids), `${ids.length}개를 공개했습니다.`)
+  }
   const finishAir = () => run(async () => {
     const qid = s.nowAnswering?.qid
     await updateSession(sid, { nowAnswering: null })
@@ -106,6 +114,7 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
               control={<Switch size="small" color="default" checked={!!s.open} onChange={(e) => run(() => updateSession(sid, { open: e.target.checked }))} />}
               label={s.open ? '질문 받는 중' : '질문 닫힘'} />}
             sx={{ height: 36, pl: 0.5 }} />
+          <Button component={RouterLink} to={`/report/${sid}`} target="_blank" color="inherit" startIcon={<ListAltIcon />} sx={{ flexShrink: 0 }}>질문 정리·받기</Button>
           {isManager && <Tooltip title="세션 설정"><IconButton onClick={() => setShowSettings(true)}><SettingsIcon /></IconButton></Tooltip>}
         </Toolbar>
       </AppBar>
@@ -165,7 +174,13 @@ export function HostView({ sid, s, questions, authors, email, displayName, isAdm
               </TextField>
             </Stack>
             <Box sx={{ p: 1.5 }}>
-              {tab === 'pending' && s.approval && <Typography variant="body2" color="text.secondary" mb={1.25}>승인한 공개 질문만 학생들에게 보입니다. 학생들에게 작성자는 「n학년 학생」으로만 보입니다.</Typography>}
+              {tab === 'pending' && (s.approval || groups.pending.length > 0) && (
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }} mb={1.25}>
+                  <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>승인한 공개 질문만 학생들에게 보입니다. 학생들에게 작성자는 「n학년 학생」으로만 보입니다.
+                    {isManager && s.approval && <> 질문이 너무 많으면 <b>설정 → 「공개 질문은 승인한 뒤 학생들에게 보이기」</b>를 끄면 바로 공개됩니다.</>}</Typography>
+                  {groups.pending.length > 0 && <Button variant="contained" startIcon={<DoneAllIcon />} onClick={approveAll} sx={{ flexShrink: 0 }}>모두 승인 {groups.pending.length}</Button>}
+                </Stack>
+              )}
               {tab === 'private' && <Typography variant="body2" color="text.secondary" mb={1.25}>비공개 질문은 발표자·담당자만 봅니다. 「지금 답변」을 누르면 내용은 방송 화면에 뜨고 작성자는 뜨지 않습니다.</Typography>}
               {questions === undefined && <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>불러오는 중…</Typography>}
               {questions !== undefined && !list.length && <Typography color="text.secondary" sx={{ py: 6, textAlign: 'center' }}>{EMPTY[tab]}</Typography>}
